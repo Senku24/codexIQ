@@ -1,0 +1,189 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+enum RepoStatus {
+  pending
+  indexing
+  ready
+  failed
+}
+
+enum JobPhase {
+  cloning
+  walking
+  parsing
+  embedding
+  done
+  failed
+}
+
+enum SymbolKind {
+  function
+  class
+  interface
+  component
+  route
+  type
+  export
+}
+
+enum EdgeKind {
+  import
+}
+
+model Repo {
+  id            String     @id @default(cuid())
+  githubUrl     String     @map("github_url")
+  name          String
+  defaultBranch String     @default("main") @map("default_branch")
+  status        RepoStatus @default(pending)
+  fileCount     Int        @default(0) @map("file_count")
+  indexedAt     DateTime?  @map("indexed_at")
+  error         String?
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+
+  jobs     Job[]
+  files    File[]
+  edges    Edge[]
+  routes   Route[]
+  chats    Chat[]
+
+  @@map("repos")
+}
+
+model Job {
+  id        String   @id @default(cuid())
+  repoId    String   @map("repo_id")
+  phase     JobPhase @default(cloning)
+  progress  Int      @default(0)
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  repo Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId])
+  @@map("jobs")
+}
+
+model File {
+  id          String   @id @default(cuid())
+  repoId      String   @map("repo_id")
+  path        String
+  language    String?
+  size        Int      @default(0)
+  contentHash String?  @map("content_hash")
+  content     String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  repo     Repo     @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  symbols  Symbol[]
+  chunks   Chunk[]
+  routes   Route[]
+  edgesFrom Edge[]  @relation("EdgeFrom")
+  edgesTo   Edge[]  @relation("EdgeTo")
+
+  @@unique([repoId, path])
+  @@index([repoId])
+  @@map("files")
+}
+
+model Symbol {
+  id        String     @id @default(cuid())
+  fileId    String     @map("file_id")
+  kind      SymbolKind
+  name      String
+  startLine Int        @map("start_line")
+  endLine   Int        @map("end_line")
+  signature String?
+
+  file   File    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  chunks Chunk[]
+
+  @@index([fileId])
+  @@index([name])
+  @@map("symbols")
+}
+
+model Edge {
+  id         String   @id @default(cuid())
+  repoId     String   @map("repo_id")
+  fromFileId String   @map("from_file_id")
+  toFileId   String   @map("to_file_id")
+  kind       EdgeKind @default(import)
+
+  repo     Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  fromFile File @relation("EdgeFrom", fields: [fromFileId], references: [id], onDelete: Cascade)
+  toFile   File @relation("EdgeTo", fields: [toFileId], references: [id], onDelete: Cascade)
+
+  @@index([repoId])
+  @@map("edges")
+}
+
+model Route {
+  id         String   @id @default(cuid())
+  repoId     String   @map("repo_id")
+  method     String
+  path       String
+  fileId     String   @map("file_id")
+  line       Int
+  middleware String[] @default([])
+
+  repo Repo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  file File @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([repoId])
+  @@map("routes")
+}
+
+model Chunk {
+  id        String  @id @default(cuid())
+  fileId    String  @map("file_id")
+  symbolId  String? @map("symbol_id")
+  content   String  @db.Text
+  startLine Int     @map("start_line")
+  endLine   Int     @map("end_line")
+  // pgvector column — use raw SQL for similarity; Prisma stores as Unsupported
+  embedding Unsupported("vector(1024)")?
+
+  file   File    @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  symbol Symbol? @relation(fields: [symbolId], references: [id], onDelete: SetNull)
+
+  @@index([fileId])
+  @@map("chunks")
+}
+
+model Chat {
+  id        String   @id @default(cuid())
+  repoId    String   @map("repo_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  repo     Repo      @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([repoId])
+  @@map("chats")
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  chatId    String   @map("chat_id")
+  role      String
+  content   String   @db.Text
+  citations Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  @@index([chatId])
+  @@map("messages")
+}

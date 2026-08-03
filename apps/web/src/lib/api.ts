@@ -1,0 +1,229 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+export type Repo = {
+  id: string;
+  githubUrl: string;
+  name: string;
+  defaultBranch: string;
+  status: "pending" | "indexing" | "ready" | "failed";
+  fileCount: number;
+  indexedAt: string | null;
+  error: string | null;
+  createdAt: string;
+};
+
+export type Job = {
+  id: string;
+  repoId: string;
+  phase: "cloning" | "walking" | "parsing" | "embedding" | "done" | "failed";
+  progress: number;
+  error: string | null;
+};
+
+export type FileMeta = {
+  id: string;
+  path: string;
+  language: string | null;
+  size: number;
+  symbolCount?: number;
+};
+
+export type SymbolInfo = {
+  id: string;
+  kind: string;
+  name: string;
+  startLine: number;
+  endLine: number;
+  signature: string | null;
+  path?: string;
+};
+
+export type FileDetail = FileMeta & {
+  content: string | null;
+  contentHash: string | null;
+  symbols?: SymbolInfo[];
+};
+
+export type Overview = {
+  repo: Repo;
+  fileCount: number;
+  symbolCount: number;
+  symbolsByKind: Record<string, number>;
+  edgeCount: number;
+  routeCount: number;
+  chunkCount?: number;
+  embeddingsReady?: boolean;
+  embeddingProvider?: string;
+  languages: Record<string, number>;
+  sampleSymbols: (SymbolInfo & { path: string })[];
+};
+
+export type GraphData = {
+  nodes: {
+    id: string;
+    path: string;
+    label?: string;
+    language?: string | null;
+    inDegree?: number;
+    outDegree?: number;
+  }[];
+  edges: {
+    id: string;
+    kind: string;
+    from: string;
+    to: string;
+    fromFileId: string;
+    toFileId: string;
+  }[];
+};
+
+export type DeadCodeResult = {
+  deadFiles: {
+    path: string;
+    fileId: string;
+    symbolCount: number;
+    reason: string;
+    confidence: "high" | "medium" | "low";
+  }[];
+  deadSymbols: {
+    id: string;
+    name: string;
+    kind: string;
+    path: string;
+    startLine: number;
+    endLine: number;
+    signature: string | null;
+    reason: string;
+    confidence: "high" | "medium" | "low";
+  }[];
+  stats: {
+    fileCount: number;
+    edgeCount: number;
+    exportSymbolCount: number;
+    orphanFileCount: number;
+    orphanSymbolCount: number;
+  };
+};
+
+export type RouteInfo = {
+  id: string;
+  method: string;
+  path: string;
+  line: number;
+  middleware: string[];
+  filePath: string;
+};
+
+export type SearchHit = {
+  chunkId: string;
+  path: string;
+  startLine: number;
+  endLine: number;
+  content: string;
+  score: number;
+  source: "vector" | "keyword" | "symbol" | "path";
+  symbolName?: string | null;
+  symbolKind?: string | null;
+};
+
+export type SearchResult = {
+  query: string;
+  mode: "hybrid" | "keyword";
+  embeddingProvider: string;
+  hits: SearchHit[];
+};
+
+export type Citation = {
+  path: string;
+  startLine: number;
+  endLine: number;
+};
+
+export type ChatMessage = {
+  id: string;
+  role: string;
+  content: string;
+  citations?: Citation[] | null;
+  createdAt?: string;
+};
+
+export type ChatResponse = {
+  chatId: string;
+  userMessage: ChatMessage;
+  assistantMessage: ChatMessage & { citations: Citation[] };
+  retrieval: { mode: string; hitCount: number };
+  chatConfigured: boolean;
+};
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
+    cache: "no-store",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      typeof data.error === "string" ? data.error : `Request failed (${res.status})`
+    );
+  }
+  return data as T;
+}
+
+export const api = {
+  listRepos: () => request<{ repos: Repo[] }>("/repos"),
+  getRepo: (id: string) => request<{ repo: Repo }>(`/repos/${id}`),
+  getJob: (id: string) => request<{ job: Job }>(`/repos/${id}/job`),
+  getOverview: (id: string) => request<{ overview: Overview }>(`/repos/${id}/overview`),
+  importRepo: (url: string) =>
+    request<{ repo: Repo; job: Job }>("/repos", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+  listFiles: (id: string) => request<{ files: FileMeta[] }>(`/repos/${id}/files`),
+  getFile: (id: string, filePath: string) =>
+    request<{ file: FileDetail }>(
+      `/repos/${id}/files?path=${encodeURIComponent(filePath)}`
+    ),
+  getGraph: (id: string) => request<{ graph: GraphData }>(`/repos/${id}/graph`),
+  getRoutes: (id: string) => request<{ routes: RouteInfo[] }>(`/repos/${id}/routes`),
+  getSymbols: (id: string, opts?: { kind?: string; q?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.kind) params.set("kind", opts.kind);
+    if (opts?.q) params.set("q", opts.q);
+    const qs = params.toString();
+    return request<{ symbols: (SymbolInfo & { path: string })[] }>(
+      `/repos/${id}/symbols${qs ? `?${qs}` : ""}`
+    );
+  },
+  search: (id: string, q: string, limit = 20) =>
+    request<SearchResult>(
+      `/repos/${id}/search?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
+  chat: (id: string, message: string, chatId?: string) =>
+    request<ChatResponse>(`/repos/${id}/chat`, {
+      method: "POST",
+      body: JSON.stringify({ message, chatId }),
+    }),
+  listChats: (id: string) =>
+    request<{
+      chats: { id: string; createdAt: string; preview: string | null }[];
+      chatConfigured: boolean;
+    }>(`/repos/${id}/chats`),
+  getChat: (id: string, chatId: string) =>
+    request<{ chat: { id: string }; messages: ChatMessage[] }>(
+      `/repos/${id}/chats/${chatId}`
+    ),
+  getDeadCode: (id: string) => request<DeadCodeResult>(`/repos/${id}/deadcode`),
+  generateDocs: (id: string, polish = false) =>
+    request<{ markdown: string; polished: boolean }>(
+      `/repos/${id}/generate-docs`,
+      {
+        method: "POST",
+        body: JSON.stringify({ polish }),
+      }
+    ),
+};

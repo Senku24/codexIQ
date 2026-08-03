@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: codexiq-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: codexiq
+      POSTGRES_PASSWORD: codexiq
+      POSTGRES_DB: codexiq
+    volumes:
+      - codexiq_pgdata:/var/lib/postgresql/data
+      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codexiq -d codexiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  codexiq_pgdata:

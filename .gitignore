@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+*.log
+.DS_Store
+apps/api/clones/
+apps/api/prisma/*.db
+coverage/
+.turbo/
+*.tsbuildinfo
+bun
