@@ -47,13 +47,6 @@ npm run dev:api    # :4000
 npm run dev:web    # :3000
 ```
 
-Optional keys in `apps/api/.env`:
-
-```bash
-OPENAI_API_KEY=        # or VOYAGE_API_KEY for vectors
-ANTHROPIC_API_KEY=     # full chat + doc polish
-```
-
 Without keys: keyword search, retrieval-only chat, structural docs still work.
 
 ## API surface
@@ -77,10 +70,6 @@ Without keys: keyword search, retrieval-only chat, structural docs still work.
 ## Caps
 
 - ~5,000 source files · ~50 MB walked source · shallow clone · public GitHub only
-
-## Design
-
-Liquid glass dark UI: animated mesh background, glass surfaces, gradient accents (violet / cyan / pink), glow shadows, motion on panels and progress.
 
 ## Repo layout
 
