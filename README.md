@@ -6,14 +6,14 @@ AI codebase intelligence: import a public GitHub repo, index it, search, chat wi
 
 ## Features
 
-| Features | Status |
-|-----------|--------|
-| **F0** Import → clone → file tree + Shiki viewer | ✅ |
-| **F1** ts-morph symbols, import edges, Express routes | ✅ |
-| **F2** AST chunks + embeddings + hybrid search | ✅ |
-| **F3** RAG chat with path:line citations | ✅ |
-| **F4** React Flow dependency graph + API explorer | ✅ |
-| **F5** Dead-code heuristic + README generator | ✅ |
+| Features | 
+|-----------|
+| **F0** Import → clone → file tree + Shiki viewer |
+| **F1** ts-morph symbols, import edges, Express routes | 
+| **F2** AST chunks + embeddings + hybrid search | 
+| **F3** RAG chat with path:line citations | 
+| **F4** React Flow dependency graph + API explorer | 
+| **F5** Dead-code heuristic + README generator | 
 
 ## Architecture
 
