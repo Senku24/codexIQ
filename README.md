@@ -98,3 +98,5 @@ codexiq/
 ├── docs/MVP-SCOPE.md
 └── README.md
 ```
+### screenshots
+<img width="1233" height="834" alt="Screenshot 2026-08-04 at 12 57 04 AM" src="https://github.com/user-attachments/assets/e76abbba-d805-4798-ba36-7e1b347d5c1b" />
