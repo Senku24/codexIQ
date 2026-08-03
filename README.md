@@ -4,22 +4,16 @@
 
 AI codebase intelligence: import a public GitHub repo, index it, search, chat with citations, explore the dependency graph and APIs, surface likely dead code, and generate living docs.
 
-## Feature complete (MVP + stretch)
+## Features
 
-| Milestone | Status |
+| Features | Status |
 |-----------|--------|
-| **M0** Import → clone → file tree + Shiki viewer | ✅ |
-| **M1** ts-morph symbols, import edges, Express routes | ✅ |
-| **M2** AST chunks + embeddings + hybrid search | ✅ |
-| **M3** RAG chat with path:line citations | ✅ |
-| **M4** React Flow dependency graph + API explorer | ✅ |
-| **M5** Dead-code heuristic + README generator | ✅ |
-
-### Deferred (intentionally)
-
-- GitHub OAuth / private repos (public URL import first)
-- Multi-language Tree-sitter, Redis/BullMQ/WebSockets scale path
-- Security scanners, health scores, auto architecture diagrams (V2)
+| **F0** Import → clone → file tree + Shiki viewer | ✅ |
+| **F1** ts-morph symbols, import edges, Express routes | ✅ |
+| **F2** AST chunks + embeddings + hybrid search | ✅ |
+| **F3** RAG chat with path:line citations | ✅ |
+| **F4** React Flow dependency graph + API explorer | ✅ |
+| **F5** Dead-code heuristic + README generator | ✅ |
 
 ## Architecture
 
