@@ -46,6 +46,7 @@ model Repo {
   defaultBranch String     @default("main") @map("default_branch")
   status        RepoStatus @default(pending)
   fileCount     Int        @default(0) @map("file_count")
+  commitSha     String?    @map("commit_sha")
   indexedAt     DateTime?  @map("indexed_at")
   error         String?
   createdAt     DateTime   @default(now()) @map("created_at")

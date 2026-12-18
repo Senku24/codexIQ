@@ -25,6 +25,7 @@ async function embedOpenAI(texts: string[]): Promise<number[][]> {
 
   const res = await fetch("https://api.openai.com/v1/embeddings", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
@@ -38,7 +39,9 @@ async function embedOpenAI(texts: string[]): Promise<number[][]> {
 
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`OpenAI embeddings failed (${res.status}): ${body.slice(0, 300)}`);
+    throw new Error(
+      `OpenAI embeddings failed (${res.status}): ${body.slice(0, 300)}`,
+    );
   }
 
   const data = (await res.json()) as {
@@ -54,6 +57,7 @@ async function embedVoyage(texts: string[]): Promise<number[][]> {
 
   const res = await fetch("https://api.voyageai.com/v1/embeddings", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: {
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
@@ -68,7 +72,9 @@ async function embedVoyage(texts: string[]): Promise<number[][]> {
 
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Voyage embeddings failed (${res.status}): ${body.slice(0, 300)}`);
+    throw new Error(
+      `Voyage embeddings failed (${res.status}): ${body.slice(0, 300)}`,
+    );
   }
 
   const data = (await res.json()) as {
@@ -88,6 +94,7 @@ export async function embedQuery(text: string): Promise<number[] | null> {
     const model = process.env.VOYAGE_EMBEDDING_MODEL ?? "voyage-code-3";
     const res = await fetch("https://api.voyageai.com/v1/embeddings", {
       method: "POST",
+      signal: AbortSignal.timeout(45000),
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
@@ -101,7 +108,9 @@ export async function embedQuery(text: string): Promise<number[] | null> {
     });
     if (!res.ok) {
       const body = await res.text();
-      throw new Error(`Voyage query embed failed (${res.status}): ${body.slice(0, 300)}`);
+      throw new Error(
+        `Voyage query embed failed (${res.status}): ${body.slice(0, 300)}`,
+      );
     }
     const data = (await res.json()) as {
       data: { embedding: number[] }[];
@@ -119,7 +128,10 @@ export async function embedQuery(text: string): Promise<number[] | null> {
  */
 export async function embedDocuments(
   items: { contentKey: string; text: string }[],
-  options?: { batchSize?: number; onProgress?: (done: number, total: number) => void }
+  options?: {
+    batchSize?: number;
+    onProgress?: (done: number, total: number) => void;
+  },
 ): Promise<Map<string, number[]>> {
   const provider = getEmbeddingProvider();
   const out = new Map<string, number[]>();
@@ -138,7 +150,9 @@ export async function embedDocuments(
     const batch = entries.slice(i, i + batchSize);
     const texts = batch.map(([, t]) => t.slice(0, 24_000));
     const vectors =
-      provider === "voyage" ? await embedVoyage(texts) : await embedOpenAI(texts);
+      provider === "voyage"
+        ? await embedVoyage(texts)
+        : await embedOpenAI(texts);
     for (let j = 0; j < batch.length; j++) {
       out.set(batch[j][0], vectors[j]);
     }

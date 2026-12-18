@@ -7,10 +7,17 @@ import {
   type VariableDeclaration,
   type CallExpression,
 } from "ts-morph";
-import { resolveImportToRepoPath } from "./resolve.js";
+import { createResolver } from "./resolve.js";
 
 export type ParsedSymbol = {
-  kind: "function" | "class" | "interface" | "component" | "route" | "type" | "export";
+  kind:
+    | "function"
+    | "class"
+    | "interface"
+    | "component"
+    | "route"
+    | "type"
+    | "export";
   name: string;
   startLine: number;
   endLine: number;
@@ -81,7 +88,10 @@ function looksLikeComponent(name: string, node: Node): boolean {
   );
 }
 
-function fnSignature(name: string, node: FunctionDeclaration | VariableDeclaration): string {
+function fnSignature(
+  name: string,
+  node: FunctionDeclaration | VariableDeclaration,
+): string {
   try {
     if (Node.isFunctionDeclaration(node)) {
       const params = node
@@ -92,7 +102,10 @@ function fnSignature(name: string, node: FunctionDeclaration | VariableDeclarati
       return `function ${name}(${params})${ret ? `: ${ret}` : ""}`;
     }
     const init = node.getInitializer();
-    if (init && (Node.isArrowFunction(init) || Node.isFunctionExpression(init))) {
+    if (
+      init &&
+      (Node.isArrowFunction(init) || Node.isFunctionExpression(init))
+    ) {
       const params = init
         .getParameters()
         .map((p) => p.getText())
@@ -174,7 +187,9 @@ function extractSymbols(sf: SourceFile): ParsedSymbol[] {
     if (!init) continue;
 
     if (Node.isArrowFunction(init) || Node.isFunctionExpression(init)) {
-      const { startLine, endLine } = lineOf(decl.getVariableStatement() ?? decl);
+      const { startLine, endLine } = lineOf(
+        decl.getVariableStatement() ?? decl,
+      );
       const kind = looksLikeComponent(name, init) ? "component" : "function";
       push({
         kind,
@@ -206,6 +221,10 @@ function extractSymbols(sf: SourceFile): ParsedSymbol[] {
 
 function extractImportSpecifiers(sf: SourceFile): string[] {
   const specs: string[] = [];
+  for (const exp of sf.getExportDeclarations()) {
+    const spec = exp.getModuleSpecifierValue();
+    if (spec) specs.push(spec);
+  }
   for (const imp of sf.getImportDeclarations()) {
     const m = imp.getModuleSpecifierValue();
     if (m) specs.push(m);
@@ -220,19 +239,23 @@ function extractImportSpecifiers(sf: SourceFile): string[] {
         node.getArguments().length > 0
       ) {
         const arg = node.getArguments()[0];
-        if (Node.isStringLiteral(arg) || Node.isNoSubstitutionTemplateLiteral(arg)) {
+        if (
+          Node.isStringLiteral(arg) ||
+          Node.isNoSubstitutionTemplateLiteral(arg)
+        ) {
           specs.push(arg.getLiteralText());
         }
       }
       if (expr.getKind() === SyntaxKind.ImportKeyword) {
         const arg = node.getArguments()[0];
-        if (arg && (Node.isStringLiteral(arg) || Node.isNoSubstitutionTemplateLiteral(arg))) {
+        if (
+          arg &&
+          (Node.isStringLiteral(arg) ||
+            Node.isNoSubstitutionTemplateLiteral(arg))
+        ) {
           specs.push(arg.getLiteralText());
         }
       }
-    }
-    if (Node.isImportExpression(node)) {
-      // import("x") handled via CallExpression often
     }
   });
   return specs;
@@ -279,7 +302,10 @@ function extractRoutes(sf: SourceFile, filePath: string): ParsedRoute[] {
 
     const target = expr.getExpression().getText();
     // Heuristic: app.*, router.*, r.*, server.*
-    if (!/^(app|router|r|server|api|expressApp)$/i.test(target) && !/\b(router|app)$/i.test(target)) {
+    if (
+      !/^(app|router|r|server|api|expressApp)$/i.test(target) &&
+      !/\b(router|app)$/i.test(target)
+    ) {
       // still allow *.Router() style chained: this.router.get — accept common patterns
       if (!/(router|app|server)$/i.test(target)) return;
     }
@@ -310,7 +336,7 @@ function extractRoutes(sf: SourceFile, filePath: string): ParsedRoute[] {
 function parseSourceFile(
   project: Project,
   filePath: string,
-  content: string
+  content: string,
 ): FileParseResult {
   try {
     // Unique in-memory path so re-indexes don't collide
@@ -379,7 +405,7 @@ export function parseRepoFiles(files: ParseableFile[]): RepoParseResult {
   const allRoutes: ParsedRoute[] = [];
   let symbolCount = 0;
 
-  const pathSet = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
+  const resolve = createResolver(files);
 
   for (const file of files) {
     const p = file.path.replace(/\\/g, "/");
@@ -408,7 +434,7 @@ export function parseRepoFiles(files: ParseableFile[]): RepoParseResult {
 
   for (const [fromPath, result] of byPath) {
     for (const spec of result.importSpecifiers) {
-      const toPath = resolveImportToRepoPath(fromPath, spec, pathSet);
+      const toPath = resolve(fromPath, spec);
       if (!toPath || toPath === fromPath) continue;
       const key = `${fromPath}→${toPath}`;
       if (edgeKeys.has(key)) continue;

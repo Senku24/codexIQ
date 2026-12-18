@@ -2,13 +2,17 @@ import { prisma } from "../lib/prisma.js";
 import { chatConfigured } from "../chat/rag.js";
 
 function getAnthropicModel(): string {
-  return process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-20250514";
+  return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514";
 }
 
-async function polishWithClaude(draft: string, repoName: string): Promise<string> {
+async function polishWithClaude(
+  draft: string,
+  repoName: string,
+): Promise<string> {
   const key = process.env.ANTHROPIC_API_KEY!.trim();
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(45000),
     headers: {
       "x-api-key": key,
       "anthropic-version": "2023-06-01",
@@ -29,7 +33,9 @@ async function polishWithClaude(draft: string, repoName: string): Promise<string
   });
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Claude docs failed (${res.status}): ${body.slice(0, 300)}`);
+    throw new Error(
+      `Claude docs failed (${res.status}): ${body.slice(0, 300)}`,
+    );
   }
   const data = (await res.json()) as {
     content: { type: string; text?: string }[];
@@ -45,7 +51,7 @@ async function polishWithClaude(draft: string, repoName: string): Promise<string
  */
 export async function generateRepoDocs(
   repoId: string,
-  options?: { polish?: boolean }
+  options?: { polish?: boolean },
 ): Promise<{ markdown: string; polished: boolean }> {
   const repo = await prisma.repo.findUniqueOrThrow({ where: { id: repoId } });
 
@@ -120,7 +126,7 @@ export async function generateRepoDocs(
     .slice(0, 30)
     .map(
       (s) =>
-        `- \`${s.kind}\` **${s.name}** — [\`${s.file.path}:${s.startLine}\`](${s.file.path})`
+        `- \`${s.kind}\` **${s.name}** — [\`${s.file.path}:${s.startLine}\`](${s.file.path})`,
     )
     .join("\n");
 
@@ -134,7 +140,7 @@ export async function generateRepoDocs(
       (r) =>
         `| \`${r.method}\` | \`${r.path}\` | \`${r.file.path}:${r.line}\` | ${
           r.middleware.length ? r.middleware.join(", ") : "—"
-        } |`
+        } |`,
     )
     .join("\n");
 

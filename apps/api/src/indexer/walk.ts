@@ -67,6 +67,9 @@ function detectLanguage(filePath: string): string | null {
   const map: Record<string, string> = {
     ".ts": "typescript",
     ".tsx": "typescript",
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".swift": "swift",
     ".js": "javascript",
     ".jsx": "javascript",
     ".mjs": "javascript",
@@ -108,6 +111,8 @@ async function loadGitignore(root: string) {
     "*.min.css",
   ]);
   try {
+    const stat = await fs.lstat(path.join(root, ".gitignore"));
+    if (!stat.isFile() || stat.size > 100000) return ig;
     const raw = await fs.readFile(path.join(root, ".gitignore"), "utf8");
     ig.add(raw);
   } catch {
@@ -118,7 +123,7 @@ async function loadGitignore(root: string) {
 
 export async function walkRepo(
   root: string,
-  options: { maxFiles: number; maxBytes: number }
+  options: { maxFiles: number; maxBytes: number },
 ): Promise<WalkedFile[]> {
   const ig = await loadGitignore(root);
   const results: WalkedFile[] = [];
@@ -129,7 +134,7 @@ export async function walkRepo(
     for (const entry of entries) {
       if (results.length >= options.maxFiles) {
         throw new Error(
-          `Repository exceeds ${options.maxFiles} source files (MVP cap). Try a smaller repo.`
+          `Repository exceeds ${options.maxFiles} source files (MVP cap). Try a smaller repo.`,
         );
       }
 
@@ -144,6 +149,12 @@ export async function walkRepo(
       }
 
       if (!entry.isFile()) continue;
+      if (
+        /^(\.env($|\.)|\.npmrc$|\.netrc$|id_rsa$)|\.(pem|key|p12|pfx)$/i.test(
+          entry.name,
+        )
+      )
+        continue;
       if (LOCKFILES.has(entry.name)) continue;
       if (BINARY_EXT.has(path.extname(entry.name).toLowerCase())) continue;
       if (ig.ignores(rel)) continue;
@@ -164,7 +175,7 @@ export async function walkRepo(
       totalBytes += Buffer.byteLength(content, "utf8");
       if (totalBytes > options.maxBytes) {
         throw new Error(
-          `Repository source exceeds ~${Math.round(options.maxBytes / 1_048_576)} MB (MVP cap).`
+          `Repository source exceeds ~${Math.round(options.maxBytes / 1_048_576)} MB (MVP cap).`,
         );
       }
 

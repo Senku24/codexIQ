@@ -15,9 +15,11 @@ export function parseGithubUrl(input: string): {
   let repo: string;
 
   const httpsMatch = trimmed.match(
-    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i
+    /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i,
   );
-  const sshMatch = trimmed.match(/^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?$/i);
+  const sshMatch = trimmed.match(
+    /^git@github\.com:([^/]+)\/([^/]+?)(?:\.git)?$/i,
+  );
   const shortMatch = trimmed.match(/^([^/\s]+)\/([^/\s]+)$/);
 
   if (httpsMatch) {
@@ -31,11 +33,16 @@ export function parseGithubUrl(input: string): {
     repo = shortMatch[2].replace(/\.git$/, "");
   } else {
     throw new Error(
-      "Invalid GitHub URL. Use https://github.com/owner/repo or owner/repo"
+      "Invalid GitHub URL. Use https://github.com/owner/repo or owner/repo",
     );
   }
 
-  if (!owner || !repo || owner === "." || repo === ".") {
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,38}$/i.test(owner) ||
+    !/^[a-z0-9_.-]{1,100}$/i.test(repo) ||
+    repo === "." ||
+    repo === ".."
+  ) {
     throw new Error("Could not parse owner/repo from URL");
   }
 

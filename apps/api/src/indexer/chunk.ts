@@ -45,7 +45,11 @@ function linesOf(content: string): string[] {
   return content.split(/\r?\n/);
 }
 
-function sliceLines(lines: string[], startLine: number, endLine: number): string {
+function sliceLines(
+  lines: string[],
+  startLine: number,
+  endLine: number,
+): string {
   // 1-indexed inclusive
   const start = Math.max(0, startLine - 1);
   const end = Math.min(lines.length, endLine);
@@ -71,7 +75,7 @@ export function chunkFile(
   fileId: string,
   path: string,
   content: string,
-  symbols: SymbolSlice[]
+  symbols: SymbolSlice[],
 ): CodeChunk[] {
   const lines = linesOf(content);
   if (lines.length === 0 || (lines.length === 1 && lines[0] === "")) {
@@ -91,16 +95,29 @@ export function chunkFile(
     const end = Math.min(lines.length, sym.endLine);
     if (end < start) continue;
 
-    let body = sliceLines(lines, start, end);
-    body = truncate(header(path, sym) + body);
-    chunks.push({
-      fileId,
-      symbolId: sym.id,
-      content: body,
-      startLine: start,
-      endLine: end,
-      contentKey: hashContent(body),
-    });
+    // A long symbol must not hide its tail from search.
+    for (let cursor = start; cursor <= end;) {
+      let last = cursor;
+      let length = lines[cursor - 1].length;
+      while (
+        last < end &&
+        last - cursor + 1 < WINDOW &&
+        length + 1 + lines[last].length < MAX_CHUNK_CHARS - 512
+      ) {
+        length += 1 + lines[last++].length;
+      }
+      const prefix = header(path, { ...sym, startLine: cursor, endLine: last });
+      const text = truncate(prefix + sliceLines(lines, cursor, last));
+      chunks.push({
+        fileId,
+        symbolId: sym.id,
+        content: text,
+        startLine: cursor,
+        endLine: last,
+        contentKey: hashContent(text),
+      });
+      cursor = last + 1;
+    }
 
     for (let ln = start; ln <= end; ln++) covered[ln] = true;
   }
@@ -152,7 +169,7 @@ export function chunkRepoFiles(
     content: string | null;
     language: string | null;
     symbols: SymbolSlice[];
-  }[]
+  }[],
 ): CodeChunk[] {
   const all: CodeChunk[] = [];
   for (const f of files) {

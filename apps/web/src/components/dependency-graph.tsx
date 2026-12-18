@@ -1,84 +1,77 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ReactFlow,
   Background,
   Controls,
-  MiniMap,
-  type Node,
-  type Edge,
   MarkerType,
-  useNodesState,
-  useEdgesState,
-  BackgroundVariant,
+  Position,
+  ReactFlow,
+  type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { impact } from "@/lib/review";
 import { api, type GraphData } from "@/lib/api";
 
-function layoutNodes(
-  graph: GraphData
-): { nodes: Node[]; edges: Edge[] } {
-  const n = graph.nodes.length;
-  if (n === 0) return { nodes: [], edges: [] };
+type FileNode = GraphData["nodes"][number];
+const degree = (f: FileNode) => (f.inDegree ?? 0) + (f.outDegree ?? 0);
 
-  // Circular layout with slight spiral for larger graphs
-  const cx = 400;
-  const cy = 300;
-  const radius = Math.min(280, 80 + n * 14);
-
-  const nodes: Node[] = graph.nodes.map((node, i) => {
-    const angle = (2 * Math.PI * i) / n - Math.PI / 2;
-    const r = radius + (i % 3) * 28;
-    const inD = node.inDegree ?? 0;
-    const outD = node.outDegree ?? 0;
-    const hub = inD + outD >= 3;
-    return {
-      id: node.id,
-      position: {
-        x: cx + r * Math.cos(angle),
-        y: cy + r * Math.sin(angle),
-      },
+function neighborhood(graph: GraphData, focus: FileNode, page: number) {
+  const adjacent = new Map<string, number>();
+  for (const e of graph.edges) {
+    if (e.fromFileId === focus.id) adjacent.set(e.toFileId, 1);
+    if (e.toFileId === focus.id) adjacent.set(e.fromFileId, -1);
+  }
+  const neighbors = graph.nodes.filter((f) => adjacent.has(f.id));
+  const visible = neighbors.slice(page * 5, page * 5 + 5);
+  const columns = [
+    visible.filter((f) => adjacent.get(f.id) === -1),
+    [focus],
+    visible.filter((f) => adjacent.get(f.id) === 1),
+  ];
+  const nodes: Node[] = columns.flatMap((files, col) =>
+    files.map((file, i) => ({
+      id: file.id,
+      position: { x: col * 315, y: 90 * (i - (files.length - 1) / 2) },
+      targetPosition: Position.Left,
+      sourcePosition: Position.Right,
       data: {
-        label: node.label ?? node.path.split("/").pop() ?? node.path,
-        path: node.path,
+        label: (
+          <div title={file.path} className="text-left">
+            <div className="truncate font-mono text-sm font-semibold">
+              {file.label}
+            </div>
+            <div dir="rtl" className="truncate text-xs text-slate-300">
+              {file.path.split("/").slice(0, -1).join("/") || "root"}
+            </div>
+          </div>
+        ),
       },
       style: {
-        background: hub
-          ? "linear-gradient(135deg, rgba(124,58,237,0.85), rgba(8,145,178,0.7))"
-          : "linear-gradient(145deg, rgba(30,30,55,0.95), rgba(18,18,40,0.9))",
-        color: "#f4f4ff",
-        border: hub
-          ? "1px solid rgba(167,139,250,0.7)"
-          : "1px solid rgba(255,255,255,0.12)",
-        borderRadius: 12,
-        padding: "8px 12px",
-        fontSize: 11,
-        fontFamily: "var(--font-jetbrains), monospace",
-        boxShadow: hub
-          ? "0 0 24px rgba(139,92,246,0.45)"
-          : "0 8px 20px rgba(0,0,0,0.35)",
-        minWidth: 80,
-        textAlign: "center" as const,
+        width: 210,
+        background: col === 1 ? "#493397" : "#171931",
+        color: "white",
+        border: "1px solid " + (col === 1 ? "#b9a8ff" : "#42748a"),
+        borderRadius: 10,
       },
-    };
-  });
-
-  const edges: Edge[] = graph.edges.map((e) => ({
-    id: e.id,
-    source: e.fromFileId,
-    target: e.toFileId,
-    animated: true,
-    style: { stroke: "rgba(34,211,238,0.55)", strokeWidth: 1.5 },
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: "rgba(34,211,238,0.8)",
-      width: 16,
-      height: 16,
-    },
-  }));
-
-  return { nodes, edges };
+    })),
+  );
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = graph.edges
+    .filter(
+      (e) =>
+        (e.fromFileId === focus.id || e.toFileId === focus.id) &&
+        ids.has(e.fromFileId) &&
+        ids.has(e.toFileId),
+    )
+    .map((e) => ({
+      id: e.id,
+      source: e.fromFileId,
+      target: e.toFileId,
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#5dd6eb" },
+      style: { stroke: "#5dd6eb", strokeWidth: 1.8 },
+    }));
+  return { nodes, edges, total: neighbors.length };
 }
 
 export function DependencyGraph({
@@ -88,112 +81,200 @@ export function DependencyGraph({
 }: {
   repoId: string;
   ready: boolean;
-  onOpenFile?: (path: string) => void;
+  onOpenFile: (path: string, line?: number) => void;
 }) {
-  const [graph, setGraph] = useState<GraphData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-
+  const [graph, setGraph] = useState<GraphData>();
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const [page, setPage] = useState(0);
   useEffect(() => {
     if (!ready) return;
-    let cancelled = false;
+    let active = true;
     api
       .getGraph(repoId)
       .then(({ graph: g }) => {
-        if (cancelled) return;
+        if (!active) return;
+        g.nodes.sort(
+          (a, b) => degree(b) - degree(a) || a.path.localeCompare(b.path),
+        );
         setGraph(g);
-        const laid = layoutNodes(g);
-        setNodes(laid.nodes);
-        setEdges(laid.edges);
       })
-      .catch((err) => {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "Failed to load graph");
+      .catch(() => {
+        if (active)
+          setError(
+            "Could not load the dependency map. Reopen this tab to retry.",
+          );
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [repoId, ready, setNodes, setEdges]);
-
-  const onNodeClick = useCallback(
-    (_: React.MouseEvent, node: Node) => {
-      const path = (node.data as { path?: string }).path;
-      if (path) onOpenFile?.(path);
-    },
-    [onOpenFile]
+  }, [repoId, ready]);
+  const focus = graph?.nodes.find((f) => f.id === selected) ?? graph?.nodes[0];
+  const affected = useMemo(
+    () => (graph && focus ? impact(graph.edges, focus.id) : new Set<string>()),
+    [graph, focus],
   );
-
-  const stats = useMemo(() => {
-    if (!graph) return null;
-    return { nodes: graph.nodes.length, edges: graph.edges.length };
-  }, [graph]);
-
-  if (!ready) {
-    return <p className="text-sm text-muted">Graph unlocks when indexing finishes.</p>;
+  const view = useMemo(
+    () => (graph && focus ? neighborhood(graph, focus, page) : null),
+    [graph, focus, page],
+  );
+  function choose(id: string) {
+    setSelected(id);
+    setPage(0);
+    setQuery("");
   }
-
-  if (error) {
-    return (
-      <p className="text-sm text-rose-300" role="alert">
-        {error}
-      </p>
-    );
-  }
-
-  if (!graph) {
-    return <p className="pulse-soft text-sm text-muted">Loading graph…</p>;
-  }
-
-  if (graph.edges.length === 0) {
-    return (
-      <div className="glass rounded-2xl px-6 py-12 text-center">
-        <p className="text-sm text-muted">
-          No internal import edges yet. Relative JS/TS imports become graph links
-          after parse.
-        </p>
-      </div>
-    );
-  }
-
+  if (!ready) return <p>Graph available after indexing.</p>;
+  if (error) return <p role="alert">{error}</p>;
+  if (!graph) return <p>Loading graph…</p>;
+  if (!focus || !view) return <p>No files indexed.</p>;
+  const needle = query.trim().toLowerCase();
+  const matches = graph.nodes.filter(
+    (f) =>
+      f.path.toLowerCase().includes(needle) ||
+      f.components?.some((c) => c.name.toLowerCase().includes(needle)),
+  );
   return (
-    <div className="fade-up space-y-3">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-        <span className="badge badge-violet">{stats?.nodes} nodes</span>
-        <span className="badge badge-cyan">{stats?.edges} edges</span>
-        <span>Click a node to open the file · drag to pan · scroll to zoom</span>
+    <section className="glass-strong rounded-2xl p-4 space-y-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Dependency map</h2>
+        <span className="text-muted">
+          {graph.nodes.length} files · {graph.edges.length} internal imports
+        </span>
       </div>
-      <div className="glass-strong glow-ring h-[min(70vh,560px)] overflow-hidden rounded-2xl">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <input
+          className="rounded-lg border border-white/20 bg-black/20 p-3"
+          placeholder="Find a file or component"
+          aria-label="Find a file or component"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select
+          className="min-w-0 rounded-lg bg-slate-900 p-3"
+          aria-label="Focus file"
+          value={query ? "" : focus.id}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {query && (
+            <option disabled value="">
+              {matches.length} matching files
+            </option>
+          )}
+          {matches.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.path}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          className="break-all text-cyan-300 underline"
+          onClick={() => onOpenFile(focus.path)}
+        >
+          {focus.path} · Open
+        </button>
+        {focus.components?.map((c) => (
+          <button
+            className="badge badge-violet"
+            key={c.startLine + c.name}
+            onClick={() => onOpenFile(focus.path, c.startLine)}
+          >
+            {c.name} · L{c.startLine}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap justify-between text-xs text-muted">
+        <span>
+          {focus.inDegree} importers → selected file → {focus.outDegree}{" "}
+          dependencies
+        </span>
+        {view.total > 5 && (
+          <div className="space-x-3">
+            <button disabled={!page} onClick={() => setPage(page - 1)}>
+              Previous
+            </button>
+            <span>
+              {page + 1} / {Math.ceil(view.total / 5)}
+            </span>
+            <button
+              disabled={(page + 1) * 5 >= view.total}
+              onClick={() => setPage(page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
+      {!view.total && (
+        <p>
+          No resolved internal links for this file. Import analysis covers
+          JavaScript and TypeScript. Framework entry points may have no
+          importers.
+        </p>
+      )}
+      <div
+        className="overflow-hidden rounded-xl border border-white/10"
+        style={{ height: "min(60vh,510px)" }}
+      >
         <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onNodeClick={onNodeClick}
+          key={focus.id + ":" + page}
+          nodes={view.nodes}
+          edges={view.edges}
+          onNodeClick={(_, n) =>
+            n.id === focus.id ? onOpenFile(focus.path) : choose(n.id)
+          }
           fitView
-          fitViewOptions={{ padding: 0.2 }}
-          minZoom={0.2}
-          maxZoom={2}
-          proOptions={{ hideAttribution: true }}
+          fitViewOptions={{ padding: 0.12, maxZoom: 1.15 }}
+          minZoom={0.15}
+          nodesDraggable={false}
+          nodesConnectable={false}
           colorMode="dark"
         >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={18}
-            size={1.2}
-            color="rgba(139,92,246,0.25)"
-          />
-          <Controls
-            className="!bg-[rgba(18,18,36,0.9)] !border-white/10 !shadow-lg"
-            showInteractive={false}
-          />
-          <MiniMap
-            className="!bg-[rgba(10,10,24,0.9)] !border-white/10"
-            nodeColor={() => "#8b5cf6"}
-            maskColor="rgba(5,5,15,0.7)"
-          />
+          <Background gap={20} />
+          <Controls showInteractive={false} />
         </ReactFlow>
       </div>
-    </div>
+      <p className="text-muted text-xs">
+        Select a neighbor to follow its imports. Select the center file to read
+        its source.
+      </p>
+      <details>
+        <summary className="cursor-pointer text-cyan-300">
+          Change impact · {affected.size} direct and indirect importers
+        </summary>
+        <p className="my-2 text-xs text-muted">
+          These files have an import path to the selection. Check them before
+          changing its public interface. Runtime usage may differ.
+        </p>
+        <div className="max-h-48 overflow-auto">
+          {graph.nodes
+            .filter((f) => affected.has(f.id))
+            .map((f) => (
+              <button
+                key={f.id}
+                className="block break-all py-1"
+                onClick={() => choose(f.id)}
+              >
+                {f.path}
+              </button>
+            ))}
+        </div>
+      </details>
+      <div className="flex flex-wrap gap-2">
+        {view.nodes
+          .filter((n) => n.id !== focus.id)
+          .map((n) => (
+            <button
+              key={n.id}
+              className="rounded-lg bg-white/5 px-2 py-1 text-xs"
+              onClick={() => choose(n.id)}
+            >
+              {graph.nodes.find((f) => f.id === n.id)?.path}
+            </button>
+          ))}
+      </div>
+    </section>
   );
 }

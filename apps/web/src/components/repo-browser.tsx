@@ -1,5 +1,6 @@
 "use client";
 
+import { Review } from "./review";
 import { useCallback, useEffect, useState } from "react";
 import { api, type FileDetail, type FileMeta, type Repo } from "@/lib/api";
 import { FileTree } from "./file-tree";
@@ -15,6 +16,7 @@ import { DocsPanel } from "./docs-panel";
 import { cn } from "@/lib/cn";
 
 type Panel =
+  | "review"
   | "chat"
   | "search"
   | "overview"
@@ -30,12 +32,14 @@ const TABS: { id: Panel; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "graph", label: "Graph" },
   { id: "apis", label: "APIs" },
+  { id: "review", label: "Review" },
   { id: "dead", label: "Dead code" },
   { id: "docs", label: "Docs" },
   { id: "browse", label: "Browse" },
 ];
 
 export function RepoBrowser({ repo }: { repo: Repo }) {
+  const [line, setLine] = useState<number>();
   const [files, setFiles] = useState<FileMeta[]>([]);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [file, setFile] = useState<FileDetail | null>(null);
@@ -52,7 +56,7 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
         if (prev) return prev;
         if (f.length === 0) return null;
         const readme = f.find((x) =>
-          /^readme(\.md)?$/i.test(x.path.split("/").pop() ?? "")
+          /^readme(\.md)?$/i.test(x.path.split("/").pop() ?? ""),
         );
         return readme?.path ?? f[0].path;
       });
@@ -71,6 +75,8 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
       return;
     }
     let cancelled = false;
+    setError(null);
+    setFile(null);
     setLoadingFile(true);
     api
       .getFile(repo.id, selectedPath)
@@ -89,7 +95,8 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
     };
   }, [repo.id, selectedPath]);
 
-  const openFile = useCallback((path: string, _line?: number) => {
+  const openFile = useCallback((path: string, line?: number) => {
+    setLine(line);
     setSelectedPath(path);
     setPanel("browse");
   }, []);
@@ -98,14 +105,7 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5">
-      <JobProgress
-        repoId={repo.id}
-        initialRepo={repo}
-        onReady={() => {
-          setStatus("ready");
-          void loadFiles();
-        }}
-      />
+      <JobProgress repoId={repo.id} initialRepo={repo} onTerminal={setStatus} />
 
       {error && (
         <p className="text-sm text-rose-300" role="alert">
@@ -123,7 +123,7 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
               "relative rounded-xl px-2.5 py-2 text-xs font-medium transition-all duration-300 sm:px-3 sm:text-sm",
               panel === t.id
                 ? "bg-gradient-to-r from-violet-600/80 to-cyan-600/60 text-white shadow-[0_4px_20px_rgba(139,92,246,0.35)]"
-                : "text-muted hover:bg-white/5 hover:text-primary"
+                : "text-muted hover:bg-white/5 hover:text-primary",
             )}
           >
             {t.label}
@@ -131,35 +131,39 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
         ))}
       </div>
 
-      {panel === "chat" && (
+      <div hidden={panel !== "chat"}>
         <RepoChat repoId={repo.id} ready={ready} onOpenFile={openFile} />
-      )}
+      </div>
       {panel === "search" && ready && (
         <RepoSearch repoId={repo.id} onOpenFile={openFile} />
       )}
       {panel === "search" && !ready && (
-        <p className="text-sm text-muted">Search unlocks when indexing finishes.</p>
+        <p className="text-sm text-muted">
+          Search unlocks when indexing finishes.
+        </p>
       )}
       {panel === "overview" && (
         <RepoOverview repoId={repo.id} ready={ready} onOpenFile={openFile} />
       )}
       {panel === "graph" && (
-        <DependencyGraph
-          repoId={repo.id}
-          ready={ready}
-          onOpenFile={openFile}
-        />
+        <DependencyGraph repoId={repo.id} ready={ready} onOpenFile={openFile} />
       )}
       {panel === "apis" && (
         <ApiExplorer repoId={repo.id} ready={ready} onOpenFile={openFile} />
       )}
+      {ready && (
+        <div hidden={panel !== "review"}>
+          <Review files={files} open={openFile} />
+        </div>
+      )}
+      {!ready && panel === "review" && <p>Review available after indexing.</p>}
       {panel === "dead" && (
         <DeadCodePanel repoId={repo.id} ready={ready} onOpenFile={openFile} />
       )}
       {panel === "docs" && <DocsPanel repoId={repo.id} ready={ready} />}
 
       {panel === "browse" && (
-        <div className="glass-strong grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl lg:grid-cols-[280px_1fr]">
+        <div className="glass-strong grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl lg:grid-cols-[280px_minmax(0,1fr)]">
           <aside className="max-h-[40vh] border-b border-white/10 lg:max-h-none lg:border-b-0 lg:border-r">
             <div className="border-b border-white/10 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted">
               Files <span className="text-cyan-300">({files.length})</span>
@@ -167,11 +171,11 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
             <FileTree
               files={files}
               selectedPath={selectedPath}
-              onSelect={setSelectedPath}
+              onSelect={(path) => openFile(path)}
               className="h-[calc(40vh-2.5rem)] lg:h-[calc(100vh-20rem)]"
             />
           </aside>
-          <main className="flex min-h-[50vh] flex-col lg:min-h-0">
+          <main className="flex min-w-0 min-h-[50vh] flex-col lg:min-h-0">
             {loadingFile && (
               <p className="pulse-soft p-4 text-sm text-muted">Loading file…</p>
             )}
@@ -191,6 +195,7 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
                   </div>
                 )}
                 <CodeViewer
+                  line={line}
                   content={file.content}
                   language={file.language}
                   path={file.path}

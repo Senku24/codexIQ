@@ -23,6 +23,12 @@ export type DeadSymbol = {
 const ENTRY_RE =
   /(^|\/)(index|main|app|server|cli|bin|src\/index|pages\/_app|app\/layout)\.[jt]sx?$/i;
 
+export function isFrameworkEntry(path: string) {
+  return /(^|\/)(pages\/.+|app\/(?:.*\/)?(?:page|layout|route|error|loading|template|default|not-found|global-error))\.[jt]sx?$/i.test(
+    path,
+  );
+}
+
 /**
  * Heuristic dead-code detection using import graph + export references.
  * - Orphan files: zero inbound import edges (not likely entrypoints)
@@ -69,10 +75,11 @@ export async function analyzeDeadCode(repoId: string): Promise<{
   const deadFiles: DeadFile[] = [];
   for (const f of files) {
     if (f.language !== "typescript" && f.language !== "javascript") continue;
-    if (ENTRY_RE.test(f.path)) continue;
+    if (ENTRY_RE.test(f.path) || isFrameworkEntry(f.path)) continue;
     if ((inDegree.get(f.id) ?? 0) > 0) continue;
     // skip pure type declaration / config-ish
-    if (/\.d\.ts$|config\.|setup\.|jest\.|vitest\.|eslint/i.test(f.path)) continue;
+    if (/\.d\.ts$|config\.|setup\.|jest\.|vitest\.|eslint/i.test(f.path))
+      continue;
 
     const hasOut = (outDegree.get(f.id) ?? 0) > 0;
     deadFiles.push({
@@ -90,7 +97,9 @@ export async function analyzeDeadCode(repoId: string): Promise<{
   const symbols = await prisma.symbol.findMany({
     where: {
       file: { repoId },
-      kind: { in: ["function", "class", "component", "export", "interface", "type"] },
+      kind: {
+        in: ["function", "class", "component", "export", "interface", "type"],
+      },
     },
     select: {
       id: true,
@@ -109,10 +118,11 @@ export async function analyzeDeadCode(repoId: string): Promise<{
 
   // Build other-file content index for name reference checks (skip self)
   const contentByFile = new Map(
-    files.map((f) => [f.id, f.content ?? ""] as const)
+    files.map((f) => [f.id, f.content ?? ""] as const),
   );
 
   for (const s of symbols) {
+    if (isFrameworkEntry(s.file.path)) continue;
     // Prefer true exports
     const sig = (s.signature ?? "").toLowerCase();
     const looksExported =
@@ -146,7 +156,7 @@ export async function analyzeDeadCode(repoId: string): Promise<{
 
     // Name never appears outside defining file (word boundary-ish)
     const re = new RegExp(
-      `(?<![\\w$])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w$])`
+      `(?<![\\w$])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w$])`,
     );
     let referenced = false;
     for (const [fid, content] of contentByFile) {
@@ -174,7 +184,9 @@ export async function analyzeDeadCode(repoId: string): Promise<{
   // Cap noise
   deadSymbols.sort((a, b) => {
     const conf = { high: 0, medium: 1, low: 2 };
-    return conf[a.confidence] - conf[b.confidence] || a.name.localeCompare(b.name);
+    return (
+      conf[a.confidence] - conf[b.confidence] || a.name.localeCompare(b.name)
+    );
   });
 
   return {

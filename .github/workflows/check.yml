@@ -1,0 +1,35 @@
+name: Validate preview
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  web-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: localtest
+          POSTGRES_DB: codexiq
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:localtest@localhost:5432/codexiq
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm exec -w apps/api -- prisma migrate deploy
+      - run: npm test
+      - run: npm run build
+      - run: docker compose -f compose.preview.yml config --quiet
+        env:
+          DB_PASSWORD: localtest
+          DOMAIN: preview.example.com
+          PASSWORD_HASH: config-check-only

@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import simpleGit from "simple-git";
+import { simpleGit } from "simple-git";
 import { prisma } from "../lib/prisma.js";
 import { walkRepo } from "./walk.js";
 import { parseRepoFiles } from "./parse.js";
@@ -19,7 +19,7 @@ async function updateJob(
     phase?: "cloning" | "walking" | "parsing" | "embedding" | "done" | "failed";
     progress?: number;
     error?: string;
-  }
+  },
 ) {
   await prisma.job.update({
     where: { id: jobId },
@@ -30,7 +30,11 @@ async function updateJob(
 /**
  * M2 indexer: clone → walk → parse → chunk → embed → store.
  */
-export async function runIndexJob(repoId: string, jobId: string, cloneUrl: string) {
+export async function runIndexJob(
+  repoId: string,
+  jobId: string,
+  cloneUrl: string,
+) {
   const repoDir = path.join(CLONES_DIR, repoId);
 
   try {
@@ -43,9 +47,15 @@ export async function runIndexJob(repoId: string, jobId: string, cloneUrl: strin
     await fs.mkdir(CLONES_DIR, { recursive: true });
     await fs.rm(repoDir, { recursive: true, force: true });
 
-    const git = simpleGit();
-    await git.clone(cloneUrl, repoDir, ["--depth", "1"]);
+    const git = simpleGit({ timeout: { block: 90000 } }).env({
+      PATH: process.env.PATH!,
+      HOME: process.env.HOME ?? "/tmp",
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_LFS_SKIP_SMUDGE: "1",
+    });
+    await git.clone(cloneUrl, repoDir, ["--depth", "1", "--no-tags"]);
 
+    const commitSha = (await simpleGit(repoDir).revparse(["HEAD"])).trim();
     let defaultBranch = "main";
     try {
       const head = await simpleGit(repoDir).revparse(["--abbrev-ref", "HEAD"]);
@@ -79,7 +89,8 @@ export async function runIndexJob(repoId: string, jobId: string, cloneUrl: strin
           content: f.content,
         })),
       });
-      const pct = 20 + Math.floor(((i + slice.length) / Math.max(walked.length, 1)) * 25);
+      const pct =
+        20 + Math.floor(((i + slice.length) / Math.max(walked.length, 1)) * 25);
       await updateJob(jobId, { phase: "walking", progress: Math.min(pct, 45) });
     }
 
@@ -97,12 +108,12 @@ export async function runIndexJob(repoId: string, jobId: string, cloneUrl: strin
         path: f.path,
         language: f.language,
         content: f.content ?? "",
-      }))
+      })),
     );
 
     if (parsed.parseErrors.length > 0) {
       console.warn(
-        `[indexer] ${parsed.parseErrors.length} file(s) failed to parse (skipped)`
+        `[indexer] ${parsed.parseErrors.length} file(s) failed to parse (skipped)`,
       );
     }
 
@@ -203,17 +214,23 @@ export async function runIndexJob(repoId: string, jobId: string, cloneUrl: strin
       });
     });
 
-    await prisma.repo.update({
-      where: { id: repoId },
-      data: {
-        status: "ready",
-        fileCount: walked.length,
-        defaultBranch,
-        indexedAt: new Date(),
-        error: null,
-      },
-    });
-    await updateJob(jobId, { phase: "done", progress: 100 });
+    await prisma.$transaction([
+      prisma.repo.update({
+        where: { id: repoId },
+        data: {
+          status: "ready",
+          fileCount: walked.length,
+          defaultBranch,
+          commitSha,
+          indexedAt: new Date(),
+          error: null,
+        },
+      }),
+      prisma.job.update({
+        where: { id: jobId },
+        data: { phase: "done", progress: 100 },
+      }),
+    ]);
 
     console.log(
       `[indexer] repo ${repoId}: ${walked.length} files, ${symbolRows.length} symbols, ${edgeRows.length} edges, ${routeRows.length} routes, ${embedStats.chunkCount} chunks` +
@@ -222,21 +239,19 @@ export async function runIndexJob(repoId: string, jobId: string, cloneUrl: strin
           : ` embedded=${embedStats.embeddedCount} via ${embedStats.provider}`) +
         (parsed.parseErrors.length
           ? `, ${parsed.parseErrors.length} parse errors`
-          : "")
+          : ""),
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message =
+      "Indexing failed. Check repository access, size limits and server logs.";
+    console.error(err);
     console.error(`[indexer] repo ${repoId} failed:`, message);
     await prisma.repo.update({
       where: { id: repoId },
       data: { status: "failed", error: message },
     });
     await updateJob(jobId, { phase: "failed", progress: 0, error: message });
+  } finally {
+    await fs.rm(repoDir, { recursive: true, force: true });
   }
-}
-
-export function startIndexJob(repoId: string, jobId: string, cloneUrl: string) {
-  setImmediate(() => {
-    void runIndexJob(repoId, jobId, cloneUrl);
-  });
 }
