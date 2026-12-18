@@ -32,22 +32,9 @@ Frontend polls `GET /repos/:id/job` every 2s. No Redis, no workers, no WebSocket
 - **DB:** Postgres 16 + pgvector (Docker Compose)
 - **AI:** Claude (chat + optional doc polish); Voyage / OpenAI embeddings
 
-## Quick start
+## Private preview
 
-```bash
-cd codexiq
-npm install
-npm run db:up
-cd apps/api && npx prisma db push && cd ../..
-
-# Terminal 1
-npm run dev:api    # :4000
-
-# Terminal 2
-npm run dev:web    # :3000
-```
-
-Without keys: keyword search, retrieval-only chat, structural docs still work.
+Read the [engineering review](docs/ASSESSMENT.md) and [setup and release guide](docs/DEPLOY.md) before running the preview. Use a fresh database and one API process. This version adds a focused dependency map, reverse impact traversal, component source jumps, local SARIF report review, a private Compose configuration and SwiftUI companion source. Public GitHub repositories only. Graph extraction covers JS and TS. Do not expose the API directly or share this deployment across customers.
 
 ## API surface
 
@@ -81,5 +68,3 @@ codexiq/
 ├── docs/MVP-SCOPE.md
 └── README.md
 ```
-### screenshots
-<img width="1233" height="834" alt="Screenshot 2026-08-04 at 12 57 04 AM" src="https://github.com/user-attachments/assets/e76abbba-d805-4798-ba36-7e1b347d5c1b" />

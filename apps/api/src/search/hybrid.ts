@@ -1,5 +1,9 @@
 import { prisma } from "../lib/prisma.js";
-import { embedQuery, embeddingsConfigured, vectorToSql } from "../lib/embeddings.js";
+import {
+  embedQuery,
+  embeddingsConfigured,
+  vectorToSql,
+} from "../lib/embeddings.js";
 
 export type SearchHit = {
   chunkId: string;
@@ -16,7 +20,9 @@ export type SearchHit = {
 function snippet(content: string, max = 400): string {
   const lines = content.split("\n");
   // drop our // path header if present
-  const body = lines[0]?.startsWith("// ") ? lines.slice(1).join("\n") : content;
+  const body = lines[0]?.startsWith("// ")
+    ? lines.slice(1).join("\n")
+    : content;
   if (body.length <= max) return body;
   return body.slice(0, max) + "…";
 }
@@ -135,8 +141,13 @@ export function extractSearchTerms(query: string): string[] {
 export async function hybridSearch(
   repoId: string,
   query: string,
-  options?: { limit?: number }
-): Promise<{ hits: SearchHit[]; mode: "hybrid" | "keyword"; embeddingProvider: string }> {
+  options?: { limit?: number; context?: boolean },
+): Promise<{
+  hits: SearchHit[];
+  mode: "hybrid" | "keyword";
+  embeddingProvider: string;
+}> {
+  const budget = options?.context ? 2500 : 400;
   const q = query.trim();
   const limit = Math.min(options?.limit ?? 20, 50);
   if (!q) return { hits: [], mode: "keyword", embeddingProvider: "none" };
@@ -180,7 +191,7 @@ export async function hybridSearch(
             : f.path.toLowerCase().includes(tl)
               ? 0.88
               : 0.8;
-      const preview = (f.content ?? "").slice(0, 400);
+      const preview = (f.content ?? "").slice(0, budget);
       push({
         chunkId: `path:${f.id}`,
         path: f.path,
@@ -223,7 +234,7 @@ export async function hybridSearch(
         path: s.file.path,
         startLine: s.startLine,
         endLine: s.endLine,
-        content: snippet(body || s.signature || s.name),
+        content: snippet(body || s.signature || s.name, budget),
         score: exact ? 0.95 : 0.8,
         source: "symbol",
         symbolName: s.name,
@@ -233,7 +244,9 @@ export async function hybridSearch(
   }
 
   // --- Keyword over chunk content (prefer longer / path-like terms) ---
-  const contentTerms = [...terms].sort((a, b) => b.length - a.length).slice(0, 5);
+  const contentTerms = [...terms]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 5);
   for (const term of contentTerms) {
     if (term.length < 3) continue;
     const keywordChunks = await prisma.chunk.findMany({
@@ -258,7 +271,7 @@ export async function hybridSearch(
         path: c.file.path,
         startLine: c.startLine,
         endLine: c.endLine,
-        content: snippet(c.content),
+        content: snippet(c.content, budget),
         score: 0.7,
         source: "keyword",
         symbolName: c.symbol?.name,
@@ -304,7 +317,7 @@ export async function hybridSearch(
           `,
           sqlVec,
           repoId,
-          12
+          12,
         );
 
         if (rows.length > 0) mode = "hybrid";
@@ -316,7 +329,7 @@ export async function hybridSearch(
             path: r.path,
             startLine: r.start_line,
             endLine: r.end_line,
-            content: snippet(r.content),
+            content: snippet(r.content, budget),
             score: Math.max(0, Math.min(1, sim)),
             source: "vector",
             symbolName: r.symbol_name,
@@ -339,7 +352,7 @@ export async function hybridSearch(
 
   hits.sort(
     (a, b) =>
-      b.score + sourceBoost[b.source] - (a.score + sourceBoost[a.source])
+      b.score + sourceBoost[b.source] - (a.score + sourceBoost[a.source]),
   );
 
   return {

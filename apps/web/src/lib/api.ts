@@ -1,10 +1,16 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API_URL =
+  typeof window === "undefined"
+    ? (process.env.INTERNAL_API_URL ??
+      process.env.NEXT_PUBLIC_API_URL ??
+      "http://127.0.0.1:4000")
+    : (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000");
 
 export type Repo = {
   id: string;
   githubUrl: string;
   name: string;
   defaultBranch: string;
+  commitSha?: string | null;
   status: "pending" | "indexing" | "ready" | "failed";
   fileCount: number;
   indexedAt: string | null;
@@ -64,6 +70,7 @@ export type GraphData = {
     path: string;
     label?: string;
     language?: string | null;
+    components?: { name: string; startLine: number }[];
     inDegree?: number;
     outDegree?: number;
   }[];
@@ -167,7 +174,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      typeof data.error === "string" ? data.error : `Request failed (${res.status})`
+      typeof data.error === "string"
+        ? data.error
+        : `Request failed (${res.status})`,
     );
   }
   return data as T;
@@ -177,31 +186,35 @@ export const api = {
   listRepos: () => request<{ repos: Repo[] }>("/repos"),
   getRepo: (id: string) => request<{ repo: Repo }>(`/repos/${id}`),
   getJob: (id: string) => request<{ job: Job }>(`/repos/${id}/job`),
-  getOverview: (id: string) => request<{ overview: Overview }>(`/repos/${id}/overview`),
+  getOverview: (id: string) =>
+    request<{ overview: Overview }>(`/repos/${id}/overview`),
   importRepo: (url: string) =>
     request<{ repo: Repo; job: Job }>("/repos", {
       method: "POST",
       body: JSON.stringify({ url }),
     }),
-  listFiles: (id: string) => request<{ files: FileMeta[] }>(`/repos/${id}/files`),
+  listFiles: (id: string) =>
+    request<{ files: FileMeta[] }>(`/repos/${id}/files`),
   getFile: (id: string, filePath: string) =>
     request<{ file: FileDetail }>(
-      `/repos/${id}/files?path=${encodeURIComponent(filePath)}`
+      `/repos/${id}/files?path=${encodeURIComponent(filePath)}`,
     ),
-  getGraph: (id: string) => request<{ graph: GraphData }>(`/repos/${id}/graph`),
-  getRoutes: (id: string) => request<{ routes: RouteInfo[] }>(`/repos/${id}/routes`),
+  getGraph: (id: string) =>
+    request<{ graph: GraphData }>(`/repos/${id}/graph?isolated=1`),
+  getRoutes: (id: string) =>
+    request<{ routes: RouteInfo[] }>(`/repos/${id}/routes`),
   getSymbols: (id: string, opts?: { kind?: string; q?: string }) => {
     const params = new URLSearchParams();
     if (opts?.kind) params.set("kind", opts.kind);
     if (opts?.q) params.set("q", opts.q);
     const qs = params.toString();
     return request<{ symbols: (SymbolInfo & { path: string })[] }>(
-      `/repos/${id}/symbols${qs ? `?${qs}` : ""}`
+      `/repos/${id}/symbols${qs ? `?${qs}` : ""}`,
     );
   },
   search: (id: string, q: string, limit = 20) =>
     request<SearchResult>(
-      `/repos/${id}/search?q=${encodeURIComponent(q)}&limit=${limit}`
+      `/repos/${id}/search?q=${encodeURIComponent(q)}&limit=${limit}`,
     ),
   chat: (id: string, message: string, chatId?: string) =>
     request<ChatResponse>(`/repos/${id}/chat`, {
@@ -215,7 +228,7 @@ export const api = {
     }>(`/repos/${id}/chats`),
   getChat: (id: string, chatId: string) =>
     request<{ chat: { id: string }; messages: ChatMessage[] }>(
-      `/repos/${id}/chats/${chatId}`
+      `/repos/${id}/chats/${chatId}`,
     ),
   getDeadCode: (id: string) => request<DeadCodeResult>(`/repos/${id}/deadcode`),
   generateDocs: (id: string, polish = false) =>
@@ -224,6 +237,6 @@ export const api = {
       {
         method: "POST",
         body: JSON.stringify({ polish }),
-      }
+      },
     ),
 };

@@ -39,16 +39,6 @@ export default async function RepoPage({
             {repo.githubUrl}
           </a>
         </div>
-        <div className="glass rounded-2xl px-4 py-3 text-xs text-muted">
-          <p>
-            Branch ·{" "}
-            <span className="font-medium text-cyan-300">{repo.defaultBranch}</span>
-          </p>
-          <p className="mt-1 capitalize">
-            Status ·{" "}
-            <span className="font-medium text-violet-300">{repo.status}</span>
-          </p>
-        </div>
       </div>
 
       <RepoBrowser repo={repo} />

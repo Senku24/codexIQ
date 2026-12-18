@@ -13,11 +13,12 @@ const QUICK = [
 
 function renderContent(
   content: string,
-  onCite: (c: Citation) => void
+  onCite: (c: Citation) => void,
+  verified: Citation[],
 ): React.ReactNode[] {
   // Turn [path:start-end] into buttons
   const parts: React.ReactNode[] = [];
-  const re = /\[([^\]]+\.[a-zA-Z0-9]+):(\d+)(?:-(\d+))?\]/g;
+  const re = /\[([^\r\n]{1,260}?\.[a-zA-Z0-9]+):(\d+)(?:-(\d+))?\]/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let key = 0;
@@ -28,6 +29,16 @@ function renderContent(
     const path = m[1];
     const startLine = Number(m[2]);
     const endLine = m[3] ? Number(m[3]) : startLine;
+    if (
+      !verified.some(
+        (c) =>
+          c.path === path && c.startLine === startLine && c.endLine === endLine,
+      )
+    ) {
+      parts.push(m[0]);
+      last = m.index + m[0].length;
+      continue;
+    }
     parts.push(
       <button
         key={key++}
@@ -37,7 +48,7 @@ function renderContent(
       >
         {path}:{startLine}
         {endLine !== startLine ? `-${endLine}` : ""}
-      </button>
+      </button>,
     );
     last = m.index + m[0].length;
   }
@@ -66,7 +77,10 @@ export function RepoChat({
 
   useEffect(() => {
     if (!ready) return;
-    api.listChats(repoId).then((r) => setConfigured(r.chatConfigured)).catch(() => {});
+    api
+      .listChats(repoId)
+      .then((r) => setConfigured(r.chatConfigured))
+      .catch(() => {});
   }, [repoId, ready]);
 
   useEffect(() => {
@@ -115,8 +129,8 @@ export function RepoChat({
         <div className="glass rounded-xl border border-amber-400/20 px-4 py-3 text-xs text-amber-100/90">
           <strong className="text-amber-200">Retrieval mode</strong> —{" "}
           <code className="text-cyan-300">ANTHROPIC_API_KEY</code> is not set.
-          Answers list top index hits with citations. Add a Claude key and restart
-          the API for full synthesis.
+          Answers list top index hits with citations. Add a Claude key and
+          restart the API for full synthesis.
         </div>
       )}
 
@@ -157,7 +171,7 @@ export function RepoChat({
                 "fade-up max-w-[92%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
                 msg.role === "user"
                   ? "bubble-user ml-auto"
-                  : "bubble-assistant mr-auto"
+                  : "bubble-assistant mr-auto",
               )}
             >
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
@@ -165,7 +179,7 @@ export function RepoChat({
               </p>
               <div className="whitespace-pre-wrap text-[13px] text-primary/95">
                 {msg.role === "assistant"
-                  ? renderContent(msg.content, openCite)
+                  ? renderContent(msg.content, openCite, msg.citations ?? [])
                   : msg.content}
               </div>
               {msg.role === "assistant" &&

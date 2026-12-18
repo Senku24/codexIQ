@@ -16,11 +16,11 @@ const PHASE_LABEL: Record<Job["phase"], string> = {
 export function JobProgress({
   repoId,
   initialRepo,
-  onReady,
+  onTerminal,
 }: {
   repoId: string;
   initialRepo: Repo;
-  onReady?: () => void;
+  onTerminal?: (status: Repo["status"]) => void;
 }) {
   const [repo, setRepo] = useState(initialRepo);
   const [job, setJob] = useState<Job | null>(null);
@@ -28,6 +28,7 @@ export function JobProgress({
   useEffect(() => {
     let alive = true;
     let notified = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const alreadyTerminal =
       initialRepo.status === "ready" || initialRepo.status === "failed";
 
@@ -42,7 +43,8 @@ export function JobProgress({
         if (j) setJob(j);
         if (!notified && (r.status === "ready" || r.status === "failed")) {
           notified = true;
-          onReady?.();
+          onTerminal?.(r.status);
+          clearInterval(timer);
         }
       } catch {
         // ignore
@@ -57,15 +59,15 @@ export function JobProgress({
     }
 
     void tick();
-    const id = setInterval(tick, 2000);
+    timer = setInterval(tick, 2000);
     return () => {
       alive = false;
-      clearInterval(id);
+      clearInterval(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repoId]);
 
-  if (repo.status === "ready" && (!job || job.phase === "done")) {
+  if (repo.status === "ready") {
     return (
       <div className="glass fade-up flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-sm">
         <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
@@ -76,6 +78,16 @@ export function JobProgress({
           </strong>{" "}
           files
         </span>
+        {repo.commitSha && (
+          <a
+            className="font-mono text-cyan-300"
+            href={repo.githubUrl + "/tree/" + repo.commitSha}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {repo.defaultBranch} · {repo.commitSha.slice(0, 8)}
+          </a>
+        )}
         {repo.indexedAt && (
           <span className="text-xs text-muted" suppressHydrationWarning>
             · {formatDateTime(repo.indexedAt)}

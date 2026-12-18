@@ -6,6 +6,7 @@
     "apps/*"
   ],
   "scripts": {
+    "test": "node --import tsx --test tests/*.test.ts",
     "dev": "npm run dev --workspace=apps/api & npm run dev --workspace=apps/web",
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:web": "npm run dev --workspace=apps/web",

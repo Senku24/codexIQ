@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --font-inter: system-ui; --font-jetbrains: ui-monospace;
   --bg: #05050f;
   --bg-elevated: #0c0c1a;
   --surface: rgba(18, 18, 36, 0.55);
@@ -546,3 +547,6 @@ body {
   background: linear-gradient(90deg, transparent, var(--stat-color, #8b5cf6), transparent);
   opacity: 0.9;
 }
+.codexiq-code pre { counter-reset: line; max-height: 70vh; }
+.codexiq-code .line::before { counter-increment: line; content: counter(line); display:inline-block; width:4em; color:#9393ad; user-select:none }
+.codexiq-code .source-target { background:#164e63; outline:1px solid #22d3ee; }

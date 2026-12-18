@@ -64,8 +64,8 @@ export function ImportForm({ className }: { className?: string }) {
         </p>
       )}
       <p className="mt-3 text-xs text-muted">
-        MVP · public repos · ~5k files · ~50 MB · JS/TS parse · hybrid search ·
-        RAG chat
+        Public repos · ~5k files · ~50 MB · JS/TS parse · hybrid search · RAG
+        chat
       </p>
     </form>
   );

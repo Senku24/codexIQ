@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ImportForm } from "@/components/import-form";
 import { api, type Repo } from "@/lib/api";
 
-async function loadRepos(): Promise<Repo[]> {
+async function loadRepos(): Promise<Repo[] | null> {
   try {
     const { repos } = await api.listRepos();
     return repos;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -18,7 +18,8 @@ function statusStyle(status: Repo["status"]) {
 }
 
 export default async function HomePage() {
-  const repos = await loadRepos();
+  const response = await loadRepos();
+  const repos = response ?? [];
 
   return (
     <div className="space-y-12">
@@ -30,21 +31,22 @@ export default async function HomePage() {
           <span className="text-primary/90">in minutes, not weeks.</span>
         </h1>
         <p className="text-base leading-relaxed text-muted md:text-lg">
-          Import a public GitHub repo. CodexIQ clones, parses, indexes, searches,
-          chats with citations, maps dependencies, finds dead code, and generates
-          docs — in a liquid glass workspace.
+          Import a public GitHub repository. Follow dependencies, ask questions
+          with source citations, and see which files a change could affect.
         </p>
         <div className="flex flex-wrap gap-2 pt-1">
-          {["Import", "Parse", "Search", "Chat", "Graph", "Docs"].map((step, i) => (
-            <span
-              key={step}
-              className="glass rounded-full px-3 py-1 text-xs text-muted"
-              style={{ animationDelay: `${i * 80}ms` }}
-            >
-              <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-400" />
-              {step}
-            </span>
-          ))}
+          {["Import", "Parse", "Search", "Chat", "Graph", "Docs"].map(
+            (step, i) => (
+              <span
+                key={step}
+                className="glass rounded-full px-3 py-1 text-xs text-muted"
+                style={{ animationDelay: `${i * 80}ms` }}
+              >
+                <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-400" />
+                {step}
+              </span>
+            ),
+          )}
         </div>
       </section>
 
@@ -59,10 +61,13 @@ export default async function HomePage() {
           </h2>
           <span className="badge badge-violet">{repos.length} total</span>
         </div>
-        {repos.length === 0 ? (
+        {!response ? (
+          <p role="alert">
+            The API is unavailable. Check the server and reload.
+          </p>
+        ) : repos.length === 0 ? (
           <p className="glass rounded-2xl border border-dashed border-white/10 px-4 py-12 text-center text-sm text-muted">
-            No repos yet. Import a public GitHub URL above — the orbs will do
-            the rest.
+            No repos yet. Import a public GitHub URL above.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -87,7 +92,9 @@ export default async function HomePage() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{repo.name}</p>
-                    <p className="truncate text-xs text-muted">{repo.githubUrl}</p>
+                    <p className="truncate text-xs text-muted">
+                      {repo.githubUrl}
+                    </p>
                   </div>
                   <div className="shrink-0 text-right">
                     <span className={`badge ${statusStyle(repo.status)}`}>

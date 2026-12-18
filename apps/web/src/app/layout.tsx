@@ -1,17 +1,6 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
-
-const jetbrains = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-jetbrains",
-});
 
 export const metadata: Metadata = {
   title: "CodexIQ",
@@ -24,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrains.variable}`}>
+    <html lang="en">
       <body className="min-h-screen antialiased">
         <div className="liquid-bg" aria-hidden />
         <div className="liquid-orb liquid-orb--a" aria-hidden />
@@ -47,10 +36,10 @@ export default function RootLayout({
             </Link>
             <div className="flex items-center gap-3">
               <span className="badge badge-violet hidden sm:inline-flex">
-                M5 · Complete
+                Preview
               </span>
               <span className="text-xs text-muted hidden md:inline">
-                Liquid intelligence
+                Code intelligence
               </span>
             </div>
           </div>
