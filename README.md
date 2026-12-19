@@ -16,6 +16,20 @@ AI codebase intelligence: import a public GitHub repo, index it, search, chat wi
 | **Reports** | Local SARIF review and large-file hints |
 | **Dead code and docs** | Orphan candidates and a README draft |
 
+## live screenshots:
+![alt text](image.png)
+
+![alt text](<Screenshot 2026-12-20 at 12.34.22 AM.png>)
+
+![alt text](<Screenshot 2026-12-20 at 12.35.29 AM.png>)
+
+![alt text](<Screenshot 2026-12-20 at 12.38.04 AM.png>)
+
+![alt text](<Screenshot 2026-12-20 at 12.38.54 AM.png>)
+
+![alt text](<Screenshot 2026-12-20 at 12.39.29 AM.png>)
+
+
 ## Architecture
 
 ```
