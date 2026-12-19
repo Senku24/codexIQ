@@ -1,72 +1,81 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
 
-export function ImportForm({ className }: { className?: string }) {
+const EXAMPLES = ["expressjs/express", "honojs/hono", "colinhacks/zod"];
+
+/** Hero import field: one pill with the URL input and its button, plus one-click example repositories. */
+export function ImportForm() {
   const router = useRouter();
+  const input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setLoading(true);
+    const value = url.trim();
+    if (!value) return;
+    setBusy(true);
     try {
-      const { repo } = await api.importRepo(url.trim());
+      const { repo } = await api.importRepo(value);
       router.push(`/repos/${repo.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Import failed");
-    } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className={cn("w-full", className)}>
-      <label className="mb-2 block text-sm font-medium text-muted">
+    <form onSubmit={submit} className="space-y-3" noValidate>
+      <label htmlFor="repo-url" className="sr-only">
         Public GitHub repository URL
       </label>
-      <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="hero-field">
         <input
-          type="text"
+          ref={input}
+          id="repo-url"
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          placeholder="https://github.com/owner/repo"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://github.com/owner/repo"
-          className="input-liquid flex-1 px-4 py-3.5 text-sm"
-          required
-          disabled={loading}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "repo-url-error" : "repo-url-hint"}
+          disabled={busy}
         />
-        <button
-          type="submit"
-          disabled={loading || !url.trim()}
-          className="btn-liquid px-7 py-3.5 text-sm"
-        >
-          {loading ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              Importing…
-            </span>
-          ) : (
-            "Import repo"
-          )}
+        <button type="submit" className="btn btn-primary h-11 shrink-0 rounded-full px-6" disabled={busy || !url.trim()}>
+          {busy ? "Starting…" : "Map this repo"}
         </button>
       </div>
-      {error && (
-        <p
-          className="mt-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300"
-          role="alert"
-        >
+
+      {error ? (
+        <p id="repo-url-error" role="alert" className="text-sm text-bad">
           {error}
         </p>
+      ) : (
+        <div id="repo-url-hint" className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>Try one:</span>
+          {EXAMPLES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="chip mono"
+              disabled={busy}
+              onClick={() => {
+                setUrl(`https://github.com/${name}`);
+                input.current?.focus();
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
       )}
-      <p className="mt-3 text-xs text-muted">
-        Public repos · ~5k files · ~50 MB · JS/TS parse · hybrid search · RAG
-        chat
-      </p>
     </form>
   );
 }

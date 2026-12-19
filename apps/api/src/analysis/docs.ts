@@ -1,49 +1,14 @@
 import { prisma } from "../lib/prisma.js";
 import { chatConfigured } from "../chat/rag.js";
+import { complete } from "../lib/llm.js";
 
-function getAnthropicModel(): string {
-  return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514";
-}
-
-async function polishWithClaude(
-  draft: string,
-  repoName: string,
-): Promise<string> {
-  const key = process.env.ANTHROPIC_API_KEY!.trim();
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    signal: AbortSignal.timeout(45000),
-    headers: {
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: getAnthropicModel(),
-      max_tokens: 3000,
-      system:
-        "You polish auto-generated repository documentation. Keep all factual structure, improve clarity, and return valid Markdown only. Do not invent features not present in the draft.",
-      messages: [
-        {
-          role: "user",
-          content: `Polish this README draft for ${repoName}:\n\n${draft}`,
-        },
-      ],
-    }),
+async function polishDraft(draft: string, repoName: string): Promise<string> {
+  return complete({
+    system:
+      "You polish auto-generated repository documentation. Keep all factual structure, improve clarity, and return valid Markdown only. Do not invent features not present in the draft.",
+    user: `Polish this README draft for ${repoName}:\n\n${draft}`,
+    maxTokens: 3000,
   });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(
-      `Claude docs failed (${res.status}): ${body.slice(0, 300)}`,
-    );
-  }
-  const data = (await res.json()) as {
-    content: { type: string; text?: string }[];
-  };
-  return data.content
-    .filter((c) => c.type === "text" && c.text)
-    .map((c) => c.text!)
-    .join("\n");
 }
 
 /**
@@ -204,7 +169,7 @@ ${
 
   if (options?.polish && chatConfigured()) {
     try {
-      const polished = await polishWithClaude(draft, repo.name);
+      const polished = await polishDraft(draft, repo.name);
       return { markdown: polished, polished: true };
     } catch (err) {
       console.warn("[docs] polish failed, returning draft:", err);

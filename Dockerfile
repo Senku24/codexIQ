@@ -6,7 +6,8 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci
 COPY . .
-ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_URL=/api INTERNAL_API_URL=http://api:4000
+ARG SITE_URL=http://localhost:3000
+ENV NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_API_URL=/api INTERNAL_API_URL=http://api:4000 NEXT_PUBLIC_SITE_URL=$SITE_URL
 RUN npm run db:generate && npm test && npm run build
 ENV NODE_ENV=production
 USER node

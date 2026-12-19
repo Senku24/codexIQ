@@ -5,6 +5,7 @@ import { prisma } from "../lib/prisma.js";
 import { walkRepo } from "./walk.js";
 import { parseRepoFiles } from "./parse.js";
 import { chunkAndEmbedRepo } from "./embed-store.js";
+import { invalidateRepoCache } from "../lib/response-cache.js";
 
 const CLONES_DIR = process.env.CLONES_DIR
   ? path.resolve(process.env.CLONES_DIR)
@@ -27,6 +28,13 @@ async function updateJob(
   });
 }
 
+const activeJobs = new Set<string>();
+
+/** Number of imports still running in this process. Used by graceful shutdown. */
+export function activeIndexJobs(): number {
+  return activeJobs.size;
+}
+
 /**
  * M2 indexer: clone → walk → parse → chunk → embed → store.
  */
@@ -35,7 +43,21 @@ export async function runIndexJob(
   jobId: string,
   cloneUrl: string,
 ) {
+  activeJobs.add(jobId);
+  try {
+    await runIndexJobInner(repoId, jobId, cloneUrl);
+  } finally {
+    activeJobs.delete(jobId);
+  }
+}
+
+async function runIndexJobInner(
+  repoId: string,
+  jobId: string,
+  cloneUrl: string,
+) {
   const repoDir = path.join(CLONES_DIR, repoId);
+  invalidateRepoCache(repoId);
 
   try {
     await prisma.repo.update({
@@ -253,5 +275,6 @@ export async function runIndexJob(
     await updateJob(jobId, { phase: "failed", progress: 0, error: message });
   } finally {
     await fs.rm(repoDir, { recursive: true, force: true });
+    invalidateRepoCache(repoId);
   }
 }

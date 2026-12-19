@@ -9,6 +9,7 @@ import { prisma } from "../lib/prisma.js";
 import { parseGithubUrl } from "../lib/github.js";
 import { runIndexJob } from "../indexer/pipeline.js";
 import { hybridSearch } from "../search/hybrid.js";
+import { extractLinks, extractPages } from "../analysis/flows.js";
 import {
   embeddingsConfigured,
   getEmbeddingProvider,
@@ -335,6 +336,11 @@ reposRouter.get(
       typeof req.query.kind === "string" ? req.query.kind : undefined;
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
     const take = Math.min(Number(req.query.limit) || 100, 500);
+    const SYMBOL_KINDS = ["function", "class", "interface", "component", "route", "type", "export"];
+    if (kind !== undefined && !SYMBOL_KINDS.includes(kind)) {
+      res.status(400).json({ error: `Unknown symbol kind. Use one of: ${SYMBOL_KINDS.join(", ")}` });
+      return;
+    }
 
     const repo = await prisma.repo.findUnique({ where: { id: repoId } });
     if (!repo) {
@@ -551,6 +557,39 @@ reposRouter.get(
 );
 
 // GET /repos/:id/deadcode
+reposRouter.get(
+  "/:id/flows",
+  route(async (req, res) => {
+    const repoId = req.params.id;
+    // Repo check and path list are independent, so they run together.
+    const [repo, paths] = await Promise.all([
+      prisma.repo.findUnique({ where: { id: repoId }, select: { id: true } }),
+      prisma.file.findMany({ where: { repoId }, select: { path: true } }),
+    ]);
+    if (!repo) {
+      res.status(404).json({ error: "Repo not found" });
+      return;
+    }
+    // Content is loaded only for pages and layouts, which is where links live.
+    const pages = extractPages(paths.map((f) => f.path));
+    const pageFiles = new Set(pages.map((p) => p.filePath));
+    const linkSources = paths.filter(
+      (f) => pageFiles.has(f.path) || /(?:^|\/)layout\.(?:tsx|jsx)$/.test(f.path),
+    );
+    const contents = linkSources.length
+      ? await prisma.file.findMany({
+          where: { repoId, path: { in: linkSources.map((f) => f.path) } },
+          select: { path: true, content: true },
+        })
+      : [];
+    const sources = contents
+      .filter((f) => f.content)
+      .map((f) => ({ filePath: f.path, content: f.content as string }));
+    const links = extractLinks(sources, pages);
+    res.json({ pages, links });
+  }),
+);
+
 reposRouter.get(
   "/:id/deadcode",
   route(async (req, res) => {

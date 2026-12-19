@@ -5,6 +5,8 @@ import { parseGithubUrl } from "../apps/api/src/lib/github.js";
 import { isFrameworkEntry } from "../apps/api/src/analysis/deadcode.js";
 import { readReport } from "../apps/web/src/lib/review.js";
 import { walkRepo } from "../apps/api/src/indexer/walk.js";
+import { getLlmProvider } from "../apps/api/src/lib/llm.js";
+import { getEmbeddingProvider } from "../apps/api/src/lib/embeddings.js";
 import { mkdtemp, symlink, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,4 +128,40 @@ test("index last lines of large functions", () => {
     },
   ]);
   assert.ok(chunks.at(-1)?.content.includes("last statement"));
+});
+
+test("OpenAI is preferred for embeddings and chat; explicit overrides are honored", () => {
+  const keys = [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "VOYAGE_API_KEY",
+    "LLM_PROVIDER",
+    "EMBEDDING_PROVIDER",
+  ];
+  const saved = new Map(keys.map((k) => [k, process.env[k]]));
+  try {
+    for (const k of keys) delete process.env[k];
+    process.env.ANTHROPIC_API_KEY = "test-anthropic";
+    process.env.VOYAGE_API_KEY = "test-voyage";
+    assert.equal(getLlmProvider(), "anthropic");
+    assert.equal(getEmbeddingProvider(), "voyage");
+
+    process.env.OPENAI_API_KEY = "test-openai";
+    assert.equal(getLlmProvider(), "openai");
+    assert.equal(getEmbeddingProvider(), "openai");
+
+    process.env.LLM_PROVIDER = "anthropic";
+    assert.equal(getLlmProvider(), "anthropic");
+    process.env.EMBEDDING_PROVIDER = "voyage";
+    assert.equal(getEmbeddingProvider(), "voyage");
+
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.LLM_PROVIDER = "anthropic";
+    assert.equal(getLlmProvider(), "none");
+  } finally {
+    for (const [k, v] of saved) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 });

@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { api, type DeadCodeResult } from "@/lib/api";
-import { cn } from "@/lib/cn";
+import { Badge } from "./ui/badge";
+import { Stat } from "./ui/stat";
+import { Empty } from "./ui/empty";
+import { PanelSkeleton } from "./ui/skeleton";
+
+const TONE = { high: "bad", medium: "warn", low: "neutral" } as const;
 
 export function DeadCodePanel({
   repoId,
@@ -11,7 +16,7 @@ export function DeadCodePanel({
 }: {
   repoId: string;
   ready: boolean;
-  onOpenFile?: (path: string, line?: number) => void;
+  onOpenFile: (path: string, line?: number) => void;
 }) {
   const [data, setData] = useState<DeadCodeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,173 +27,75 @@ export function DeadCodePanel({
     let cancelled = false;
     api
       .getDeadCode(repoId)
-      .then((d) => {
-        if (!cancelled) setData(d);
-      })
-      .catch((err) => {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "Analysis failed");
-      });
+      .then((d) => !cancelled && setData(d))
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Could not load dead-code results"));
     return () => {
       cancelled = true;
     };
   }, [repoId, ready]);
 
-  if (!ready) {
-    return <p className="text-sm text-muted">Dead-code analysis needs a ready index.</p>;
-  }
-  if (error) {
-    return (
-      <p className="text-sm text-rose-300" role="alert">
-        {error}
-      </p>
-    );
-  }
-  if (!data) {
-    return <p className="pulse-soft text-sm text-muted">Analyzing…</p>;
-  }
+  if (!ready) return <Empty title="Dead-code candidates appear when indexing finishes." />;
+  if (error) return <p role="alert" className="text-sm text-bad">{error}</p>;
+  if (!data) return <PanelSkeleton rows={4} />;
+
+  const items = tab === "files" ? data.deadFiles.length : data.deadSymbols.length;
 
   return (
-    <div className="fade-up space-y-4">
-      <div className="glass rounded-2xl px-4 py-3 text-xs text-muted leading-relaxed">
-        Heuristic only: orphan <strong className="text-primary">files</strong> (zero
-        inbound imports) and <strong className="text-primary">exports</strong>{" "}
-        whose names are never referenced elsewhere. Entry-like paths are excluded.
-        Confidence is not a guarantee of safety to delete.
+    <div className="fade-in space-y-6">
+      <p className="max-w-2xl text-sm text-muted">
+        Candidates only. The check looks for files and exports that no resolved import reaches. Dynamic imports, framework conventions and public APIs can cause false positives. Review each one before deleting.
+      </p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Orphan files" value={data.stats.orphanFileCount} hint={`of ${data.stats.fileCount} scanned`} />
+        <Stat label="Unused exports" value={data.stats.orphanSymbolCount} hint={`of ${data.stats.exportSymbolCount} exported`} />
+        <Stat label="Internal imports" value={data.stats.edgeCount} />
+        <Stat label="Files scanned" value={data.stats.fileCount} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ["Orphan files", data.stats.orphanFileCount, "#f472b6"],
-          ["Orphan symbols", data.stats.orphanSymbolCount, "#fbbf24"],
-          ["Import edges", data.stats.edgeCount, "#22d3ee"],
-          ["Files scanned", data.stats.fileCount, "#8b5cf6"],
-        ].map(([label, val, color]) => (
-          <div
-            key={label as string}
-            className="stat-card glass rounded-2xl px-3 py-3"
-            style={{ ["--stat-color" as string]: color as string }}
-          >
-            <p className="text-[11px] text-muted">{label}</p>
-            <p className="text-xl font-semibold">{val as number}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex gap-1 border-b border-white/10">
-        {(
-          [
-            ["files", `Files (${data.deadFiles.length})`],
-            ["symbols", `Symbols (${data.deadSymbols.length})`],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            data-active={tab === id}
-            className="tab-liquid px-3 py-2.5 text-sm"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "files" && (
-        <div className="glass max-h-[min(55vh,420px)] overflow-auto rounded-2xl">
-          <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-[#121224]/95 text-xs text-muted backdrop-blur">
-              <tr>
-                <th className="px-3 py-2">Path</th>
-                <th className="px-3 py-2">Confidence</th>
-                <th className="px-3 py-2">Reason</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {data.deadFiles.map((f) => (
-                <tr key={f.fileId} className="hover:bg-white/[0.03]">
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      className="font-mono text-xs text-violet-300 hover:text-cyan-300"
-                      onClick={() => onOpenFile?.(f.path)}
-                    >
-                      {f.path}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2">
-                    <span
-                      className={cn(
-                        "badge",
-                        f.confidence === "high"
-                          ? "badge-pink"
-                          : f.confidence === "medium"
-                            ? "badge-amber"
-                            : "badge-violet"
-                      )}
-                    >
-                      {f.confidence}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-xs text-muted">{f.reason}</td>
-                </tr>
-              ))}
-              {data.deadFiles.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="px-3 py-8 text-center text-muted">
-                    No orphan files detected.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex gap-1.5" role="tablist" aria-label="Candidate type">
+          {(["files", "symbols"] as const).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={tab === t ? "badge tone-accent" : "badge hover:text-ink"}
+            >
+              {t === "files" ? `Files (${data.deadFiles.length})` : `Exports (${data.deadSymbols.length})`}
+            </button>
+          ))}
         </div>
-      )}
+        <span className="text-xs text-muted tabular-nums">{items} shown</span>
+      </div>
 
-      {tab === "symbols" && (
-        <div className="glass max-h-[min(55vh,420px)] overflow-auto rounded-2xl">
-          <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 bg-[#121224]/95 text-xs text-muted backdrop-blur">
-              <tr>
-                <th className="px-3 py-2">Symbol</th>
-                <th className="px-3 py-2">Location</th>
-                <th className="px-3 py-2">Confidence</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5">
-              {data.deadSymbols.map((s) => (
-                <tr key={s.id} className="hover:bg-white/[0.03]">
-                  <td className="px-3 py-2">
-                    <span className="badge badge-cyan mr-2">{s.kind}</span>
-                    <span className="font-mono text-xs">{s.name}</span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      className="font-mono text-xs text-muted hover:text-cyan-300"
-                      onClick={() => onOpenFile?.(s.path, s.startLine)}
-                    >
-                      {s.path}:{s.startLine}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="badge badge-amber">{s.confidence}</span>
-                    <p className="mt-1 max-w-xs text-[11px] text-muted">
-                      {s.reason}
-                    </p>
-                  </td>
-                </tr>
-              ))}
-              {data.deadSymbols.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="px-3 py-8 text-center text-muted">
-                    No unused-looking exports detected.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+      {items === 0 ? (
+        <Empty title="No candidates found." />
+      ) : (
+        <ul className="card divide-y divide-[var(--line)] overflow-hidden">
+          {tab === "files" &&
+            data.deadFiles.slice(0, 200).map((f) => (
+              <li key={f.fileId} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <button type="button" className="mono min-w-0 flex-1 truncate text-left text-xs text-ink-2 hover:text-ink" onClick={() => onOpenFile(f.path)}>
+                  {f.path}
+                </button>
+                <span className="text-xs text-muted">{f.reason}</span>
+                <Badge tone={TONE[f.confidence]}>{f.confidence}</Badge>
+              </li>
+            ))}
+          {tab === "symbols" &&
+            data.deadSymbols.slice(0, 200).map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                <button type="button" className="min-w-0 flex-1 text-left text-sm hover:text-ink" onClick={() => onOpenFile(s.path, s.startLine)}>
+                  <span className="font-medium">{s.name}</span>{" "}
+                  <span className="mono text-xs text-muted">{s.path}:{s.startLine}</span>
+                </button>
+                <span className="text-xs text-muted">{s.reason}</span>
+                <Badge tone={TONE[s.confidence]}>{s.confidence}</Badge>
+              </li>
+            ))}
+        </ul>
       )}
     </div>
   );

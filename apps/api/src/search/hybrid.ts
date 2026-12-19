@@ -2,6 +2,7 @@ import { prisma } from "../lib/prisma.js";
 import {
   embedQuery,
   embeddingsConfigured,
+  getEmbeddingProvider,
   vectorToSql,
 } from "../lib/embeddings.js";
 
@@ -130,6 +131,24 @@ export function extractSearchTerms(query: string): string[] {
   return terms.slice(0, 12);
 }
 
+// Query embeddings are reused for repeated searches. Bounded, so memory stays small.
+const QUERY_VECTOR_CACHE_MAX = 200;
+const queryVectors = new Map<string, number[]>();
+
+async function cachedQueryVector(q: string): Promise<number[] | null> {
+  const hit = queryVectors.get(q);
+  if (hit) return hit;
+  const vec = await embedQuery(q);
+  if (vec) {
+    if (queryVectors.size >= QUERY_VECTOR_CACHE_MAX) {
+      const oldest = queryVectors.keys().next().value;
+      if (oldest !== undefined) queryVectors.delete(oldest);
+    }
+    queryVectors.set(q, vec);
+  }
+  return vec;
+}
+
 /**
  * Hybrid retrieval:
  * 1. Path / filename keyword matches (term tokens)
@@ -166,21 +185,37 @@ export async function hybridSearch(
     hits.push(h);
   };
 
-  // --- Path matches ---
-  for (const term of terms) {
-    const pathFiles = await prisma.file.findMany({
-      where: {
-        repoId,
-        OR: [
-          { path: { contains: term, mode: "insensitive" } },
-          { path: { endsWith: term, mode: "insensitive" } },
-        ],
-      },
-      take: 6,
-      select: { id: true, path: true, content: true },
+  // File contents are read once per distinct file, not once per matching row.
+  const contentOf = new Map<string, string>();
+  const loadContents = async (ids: string[]) => {
+    const missing = [...new Set(ids)].filter((id) => !contentOf.has(id));
+    if (missing.length === 0) return;
+    const rows = await prisma.file.findMany({
+      where: { id: { in: missing } },
+      select: { id: true, content: true },
     });
+    for (const r of rows) contentOf.set(r.id, r.content ?? "");
+  };
 
-    for (const f of pathFiles) {
+  // --- Path matches ---
+  const pathResults = await Promise.all(
+    terms.map((term) =>
+      prisma.file.findMany({
+        where: {
+          repoId,
+          OR: [
+            { path: { contains: term, mode: "insensitive" } },
+            { path: { endsWith: term, mode: "insensitive" } },
+          ],
+        },
+        take: 6,
+        select: { id: true, path: true },
+      }),
+    ),
+  );
+  await loadContents(pathResults.flat().map((f) => f.id));
+  terms.forEach((term, i) => {
+    for (const f of pathResults[i]) {
       const basename = f.path.split("/").pop() ?? f.path;
       const tl = term.toLowerCase();
       const score =
@@ -191,40 +226,45 @@ export async function hybridSearch(
             : f.path.toLowerCase().includes(tl)
               ? 0.88
               : 0.8;
-      const preview = (f.content ?? "").slice(0, budget);
+      const content = contentOf.get(f.id) ?? "";
       push({
         chunkId: `path:${f.id}`,
         path: f.path,
         startLine: 1,
-        endLine: Math.min(40, (f.content ?? "").split("\n").length),
-        content: preview,
+        endLine: Math.min(40, content.split("\n").length),
+        content: content.slice(0, budget),
         score,
         source: "path",
       });
     }
-  }
+  });
 
   // --- Symbol name matches ---
-  for (const term of terms) {
-    const symbols = await prisma.symbol.findMany({
-      where: {
-        file: { repoId },
-        name: { contains: term, mode: "insensitive" },
-      },
-      take: 10,
-      select: {
-        id: true,
-        name: true,
-        kind: true,
-        startLine: true,
-        endLine: true,
-        signature: true,
-        file: { select: { path: true, content: true } },
-      },
-    });
-
-    for (const s of symbols) {
-      const lines = (s.file.content ?? "").split(/\r?\n/);
+  const symbolResults = await Promise.all(
+    terms.map((term) =>
+      prisma.symbol.findMany({
+        where: {
+          file: { repoId },
+          name: { contains: term, mode: "insensitive" },
+        },
+        take: 10,
+        select: {
+          id: true,
+          name: true,
+          kind: true,
+          startLine: true,
+          endLine: true,
+          signature: true,
+          fileId: true,
+          file: { select: { path: true } },
+        },
+      }),
+    ),
+  );
+  await loadContents(symbolResults.flat().map((s) => s.fileId));
+  terms.forEach((term, i) => {
+    for (const s of symbolResults[i]) {
+      const lines = (contentOf.get(s.fileId) ?? "").split(/\r?\n/);
       const body = lines
         .slice(Math.max(0, s.startLine - 1), s.endLine)
         .join("\n");
@@ -241,30 +281,35 @@ export async function hybridSearch(
         symbolKind: s.kind,
       });
     }
-  }
+  });
 
   // --- Keyword over chunk content (prefer longer / path-like terms) ---
   const contentTerms = [...terms]
     .sort((a, b) => b.length - a.length)
     .slice(0, 5);
-  for (const term of contentTerms) {
-    if (term.length < 3) continue;
-    const keywordChunks = await prisma.chunk.findMany({
-      where: {
-        file: { repoId },
-        content: { contains: term, mode: "insensitive" },
-      },
-      take: 10,
-      select: {
-        id: true,
-        content: true,
-        startLine: true,
-        endLine: true,
-        file: { select: { path: true } },
-        symbol: { select: { name: true, kind: true } },
-      },
-    });
-
+  // Keyword queries run in parallel: each one is a database round trip.
+  const keywordResults = await Promise.all(
+    contentTerms
+      .filter((term) => term.length >= 3)
+      .map((term) =>
+        prisma.chunk.findMany({
+          where: {
+            file: { repoId },
+            content: { contains: term, mode: "insensitive" },
+          },
+          take: 10,
+          select: {
+            id: true,
+            content: true,
+            startLine: true,
+            endLine: true,
+            file: { select: { path: true } },
+            symbol: { select: { name: true, kind: true } },
+          },
+        }),
+      ),
+  );
+  for (const keywordChunks of keywordResults) {
     for (const c of keywordChunks) {
       push({
         chunkId: c.id,
@@ -286,9 +331,9 @@ export async function hybridSearch(
 
   if (embeddingsConfigured()) {
     try {
-      const vec = await embedQuery(q);
+      const vec = await cachedQueryVector(q);
       if (vec) {
-        embeddingProvider = process.env.VOYAGE_API_KEY ? "voyage" : "openai";
+        embeddingProvider = getEmbeddingProvider();
         const sqlVec = vectorToSql(vec);
         // cosine distance <=> ; similarity = 1 - distance
         const rows = await prisma.$queryRawUnsafe<

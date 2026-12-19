@@ -45,21 +45,42 @@ export async function analyzeDeadCode(repoId: string): Promise<{
     orphanSymbolCount: number;
   };
 }> {
-  const files = await prisma.file.findMany({
-    where: { repoId },
-    select: {
-      id: true,
-      path: true,
-      language: true,
-      content: true,
-      _count: { select: { symbols: true } },
-    },
-  });
-
-  const edges = await prisma.edge.findMany({
-    where: { repoId },
-    select: { fromFileId: true, toFileId: true },
-  });
+  // Independent reads run in parallel: each one is a network round trip to the database.
+  const [files, edges, symbols] = await Promise.all([
+    prisma.file.findMany({
+      where: { repoId },
+      select: {
+        id: true,
+        path: true,
+        language: true,
+        content: true,
+        _count: { select: { symbols: true } },
+      },
+    }),
+    prisma.edge.findMany({
+      where: { repoId },
+      select: { fromFileId: true, toFileId: true },
+    }),
+    // Exported-looking symbols. Content is not selected here: it is read once per file below.
+    prisma.symbol.findMany({
+      where: {
+        file: { repoId },
+        kind: {
+          in: ["function", "class", "component", "export", "interface", "type"],
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        startLine: true,
+        endLine: true,
+        signature: true,
+        fileId: true,
+        file: { select: { path: true } },
+      },
+    }),
+  ]);
 
   const inDegree = new Map<string, number>();
   const outDegree = new Map<string, number>();
@@ -93,26 +114,6 @@ export async function analyzeDeadCode(repoId: string): Promise<{
     });
   }
 
-  // Exported-looking symbols
-  const symbols = await prisma.symbol.findMany({
-    where: {
-      file: { repoId },
-      kind: {
-        in: ["function", "class", "component", "export", "interface", "type"],
-      },
-    },
-    select: {
-      id: true,
-      name: true,
-      kind: true,
-      startLine: true,
-      endLine: true,
-      signature: true,
-      fileId: true,
-      file: { select: { path: true, content: true } },
-    },
-  });
-
   const orphanFileIds = new Set(deadFiles.map((d) => d.fileId));
   const deadSymbols: DeadSymbol[] = [];
 
@@ -120,6 +121,25 @@ export async function analyzeDeadCode(repoId: string): Promise<{
   const contentByFile = new Map(
     files.map((f) => [f.id, f.content ?? ""] as const),
   );
+
+  // Identifier index: which other files mention each candidate name. One token scan per file,
+  // instead of one regex scan over every file per symbol.
+  const wanted = new Set(symbols.map((s) => s.name));
+  const mentionedIn = new Map<string, Set<string>>();
+  for (const [fid, content] of contentByFile) {
+    const here = new Set<string>();
+    for (const tok of content.match(/[\w$]+/g) ?? []) {
+      if (wanted.has(tok)) here.add(tok);
+    }
+    for (const tok of here) {
+      let set = mentionedIn.get(tok);
+      if (!set) {
+        set = new Set<string>();
+        mentionedIn.set(tok, set);
+      }
+      set.add(fid);
+    }
+  }
 
   for (const s of symbols) {
     if (isFrameworkEntry(s.file.path)) continue;
@@ -129,7 +149,7 @@ export async function analyzeDeadCode(repoId: string): Promise<{
       s.kind === "export" ||
       sig.includes("export") ||
       // most top-level functions in libraries are exported — check file content near symbol
-      (s.file.content ?? "")
+      (contentByFile.get(s.fileId) ?? "")
         .split(/\r?\n/)
         .slice(Math.max(0, s.startLine - 2), s.startLine + 1)
         .join("\n")
@@ -154,14 +174,10 @@ export async function analyzeDeadCode(repoId: string): Promise<{
       continue;
     }
 
-    // Name never appears outside defining file (word boundary-ish)
-    const re = new RegExp(
-      `(?<![\\w$])${s.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w$])`,
-    );
+    // Name never appears outside defining file (identifier match)
     let referenced = false;
-    for (const [fid, content] of contentByFile) {
-      if (fid === s.fileId) continue;
-      if (re.test(content)) {
+    for (const fid of mentionedIn.get(s.name) ?? []) {
+      if (fid !== s.fileId) {
         referenced = true;
         break;
       }

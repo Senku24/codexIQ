@@ -1,50 +1,90 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
+import { BrandMark } from "@/components/brand-mark";
 
 export const metadata: Metadata = {
-  title: "CodexIQ",
-  description: "Understand any codebase in minutes, not weeks.",
+  metadataBase: new URL(siteUrl()),
+  title: {
+    default: `${SITE_NAME}: understand a codebase before you change it`,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME}: understand a codebase before you change it`,
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+  twitter: { card: "summary_large_image" },
+  robots: { index: true, follow: true },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  themeColor: "#0a0b09",
+  colorScheme: "dark",
+};
+
+const NAV = [
+  ["Features", "/#features"],
+  ["How it works", "/#how"],
+  ["Repositories", "/#repos"],
+  ["FAQ", "/#faq"],
+] as const;
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">
-        <div className="liquid-bg" aria-hidden />
-        <div className="liquid-orb liquid-orb--a" aria-hidden />
-        <div className="liquid-orb liquid-orb--b" aria-hidden />
-        <div className="liquid-orb liquid-orb--c" aria-hidden />
-
-        <header className="header-glass sticky top-0 z-50">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+      <body>
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
+        <header className="sticky top-0 z-40 border-b border-[var(--line)] bg-bg/95 backdrop-blur-xl">
+          <div className="mx-auto flex h-16 w-full max-w-[96rem] items-center justify-between gap-4 px-4 sm:px-8">
             <Link
               href="/"
-              className="group flex items-center gap-2 text-sm font-semibold tracking-tight"
+              aria-label={`${SITE_NAME} home`}
+              className="flex items-center gap-2.5 text-[1.0625rem] font-semibold tracking-tight"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 text-xs shadow-[0_0_20px_rgba(139,92,246,0.5)] transition group-hover:scale-105 group-hover:shadow-[0_0_28px_rgba(34,211,238,0.45)]">
-                CQ
-              </span>
+              <BrandMark size={32} />
               <span>
-                Codex
-                <span className="text-gradient-static">IQ</span>
+                Codex<span className="text-accent-ink">IQ</span>
               </span>
             </Link>
-            <div className="flex items-center gap-3">
-              <span className="badge badge-violet hidden sm:inline-flex">
-                Preview
-              </span>
-              <span className="text-xs text-muted hidden md:inline">
-                Code intelligence
-              </span>
-            </div>
+            <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+              {NAV.map(([label, href]) => (
+                <Link key={href} href={href} className="nav-pill">
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            <Link href="/#import" className="btn btn-primary h-9 px-4">
+              Import a repo
+            </Link>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8 md:py-10">{children}</main>
+        <main id="main" className="mx-auto w-full max-w-[96rem] flex-1 px-4 py-8 sm:px-8 sm:py-10">
+          {children}
+        </main>
+        <footer className="mt-auto border-t border-[var(--line)]">
+          {/* Bottom padding on small screens and right padding on wide ones keep the floating dock off the text. */}
+          <div className="mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 py-8 max-md:pb-24 sm:px-8 md:flex-row md:items-start md:gap-12 lg:pr-[26rem]">
+            <div className="flex items-center gap-2.5 font-semibold tracking-tight">
+              <BrandMark size={24} />
+              <span>
+                Codex<span className="text-accent-ink">IQ</span>
+              </span>
+            </div>
+            <p className="max-w-xl text-xs leading-relaxed text-faint">
+              Public GitHub repositories only. Clones are read-only and removed after indexing. Code
+              is sent to an AI provider only when that feature is enabled on the server.
+            </p>
+          </div>
+        </footer>
       </body>
     </html>
   );

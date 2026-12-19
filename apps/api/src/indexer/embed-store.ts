@@ -7,6 +7,8 @@ import {
   vectorToSql,
 } from "../lib/embeddings.js";
 
+const WRITE_BATCH = 200;
+
 export type EmbedStats = {
   chunkCount: number;
   embeddedCount: number;
@@ -113,7 +115,7 @@ export async function chunkAndEmbedRepo(
       provider: "none",
       skipped: true,
       reason:
-        "No VOYAGE_API_KEY or OPENAI_API_KEY — keyword search only. Set a key and re-index for vectors.",
+        "No OPENAI_API_KEY or VOYAGE_API_KEY — keyword search only. Set a key and re-index for vectors.",
     };
   }
 
@@ -131,18 +133,30 @@ export async function chunkAndEmbedRepo(
     },
   });
 
-  let embeddedCount = 0;
+  // One round trip per batch, not per chunk. Per-row writes made large repos crawl on a remote database.
+  const pairs: { id: string; vec: string }[] = [];
   for (const [content, vec] of vectors) {
-    const ids = contentToIds.get(content) ?? [];
     const sqlVec = vectorToSql(vec);
-    for (const id of ids) {
-      // pgvector accepts text cast of '[1,2,...]'
-      await prisma.$executeRawUnsafe(
-        `UPDATE chunks SET embedding = $1::vector WHERE id = $2`,
-        sqlVec,
-        id
-      );
-      embeddedCount++;
+    for (const id of contentToIds.get(content) ?? []) {
+      pairs.push({ id, vec: sqlVec });
+    }
+  }
+
+  let embeddedCount = 0;
+  for (let i = 0; i < pairs.length; i += WRITE_BATCH) {
+    const slice = pairs.slice(i, i + WRITE_BATCH);
+    // pgvector accepts the text form '[1,2,...]' cast to vector.
+    await prisma.$executeRawUnsafe(
+      `UPDATE chunks AS c
+         SET embedding = v.vec::vector
+         FROM (SELECT unnest($1::text[]) AS id, unnest($2::text[]) AS vec) AS v
+        WHERE c.id = v.id`,
+      slice.map((p) => p.id),
+      slice.map((p) => p.vec),
+    );
+    embeddedCount += slice.length;
+    if (onProgress) {
+      await onProgress(95 + Math.floor((embeddedCount / Math.max(pairs.length, 1)) * 4));
     }
   }
 

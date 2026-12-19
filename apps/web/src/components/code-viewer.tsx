@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { highlightCode } from "@/lib/highlight";
 import { cn } from "@/lib/cn";
+import { Badge } from "./ui/badge";
 
 export function CodeViewer({
   line,
@@ -40,26 +41,22 @@ export function CodeViewer({
       target?.classList.remove("source-target");
     };
   }, [html, line]);
+
   return (
     <div ref={root} className={cn("flex min-h-0 flex-1 flex-col", className)}>
-      <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5">
-        <span className="h-2 w-2 rounded-full bg-rose-400/80 shadow-[0_0_8px_#fb7185]" />
-        <span className="h-2 w-2 rounded-full bg-amber-400/80 shadow-[0_0_8px_#fbbf24]" />
-        <span className="h-2 w-2 rounded-full bg-emerald-400/80 shadow-[0_0_8px_#34d399]" />
-        <span className="ml-2 truncate font-mono text-xs text-muted">
+      <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-2.5">
+        <span className="mono min-w-0 truncate text-xs text-ink-2">
           {path}
-          {line ? "#L" + line : ""}
+          {line ? `:${line}` : ""}
         </span>
-        {language && (
-          <span className="badge badge-cyan ml-auto shrink-0">{language}</span>
-        )}
+        {language && <Badge className="ml-auto shrink-0">{language}</Badge>}
       </div>
-      <div className="codexiq-code min-h-0 flex-1 overflow-auto bg-[rgba(5,5,15,0.4)]">
+      <div className="codexiq-code min-h-[50vh] flex-1 overflow-auto" aria-label={`Source of ${path}`}>
         {html ? (
           <div dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
-          <pre className="p-4 font-mono text-xs text-muted pulse-soft">
-            Highlighting…
+          <pre className="p-4 text-xs text-muted">
+            <code>{content}</code>
           </pre>
         )}
       </div>

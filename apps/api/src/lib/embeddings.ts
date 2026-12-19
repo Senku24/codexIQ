@@ -1,8 +1,9 @@
 /**
  * Embedding providers for code chunks.
- * Prefer Voyage voyage-code-3 when VOYAGE_API_KEY is set;
- * else OpenAI text-embedding-3-small at 1024 dims when OPENAI_API_KEY is set.
- * Returns null vectors when no key — keyword search still works.
+ * EMBEDDING_PROVIDER=openai|voyage forces a provider (it is "none" if that
+ * key is missing). Otherwise OpenAI text-embedding-3-small is used when
+ * OPENAI_API_KEY is set, then Voyage voyage-code-3 when VOYAGE_API_KEY is set.
+ * Both produce EMBEDDING_DIMS vectors. With no key, keyword search still works.
  */
 
 export const EMBEDDING_DIMS = 1024;
@@ -10,8 +11,14 @@ export const EMBEDDING_DIMS = 1024;
 export type EmbeddingProvider = "voyage" | "openai" | "none";
 
 export function getEmbeddingProvider(): EmbeddingProvider {
-  if (process.env.VOYAGE_API_KEY?.trim()) return "voyage";
-  if (process.env.OPENAI_API_KEY?.trim()) return "openai";
+  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY?.trim());
+  const hasVoyage = Boolean(process.env.VOYAGE_API_KEY?.trim());
+  const forced = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase();
+
+  if (forced === "openai") return hasOpenAI ? "openai" : "none";
+  if (forced === "voyage") return hasVoyage ? "voyage" : "none";
+  if (hasOpenAI) return "openai";
+  if (hasVoyage) return "voyage";
   return "none";
 }
 

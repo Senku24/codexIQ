@@ -6,7 +6,7 @@ Baseline [0a1a426](https://github.com/Senku24/codexIQ/tree/0a1a4266179ab5cc1c5f5
 
 A developer joining a project needs to answer three questions quickly. Where does a feature start? Which files cooperate to implement it? What might break if I edit one? Build one connected workflow around those questions. For example, select RepoBrowser, inspect the page importing it, open its component definition, then inspect the other files depending on its API client. Make every AI claim checkable at the revision that supplied the evidence.
 
-The original design is a Next.js client and Express API. A shallow clone feeds the walker, ts-morph parser, Prisma tables, symbol chunks and optional vector embeddings. Hybrid retrieval feeds Claude or a local excerpt response. The graph, route list, documentation and unused-code estimates all depend on that shared index. A missing import affects several screens.
+The original design is a Next.js client and Express API. A shallow clone feeds the walker, ts-morph parser, Prisma tables, symbol chunks and optional vector embeddings. Hybrid retrieval feeds the configured LLM or a local excerpt response. The graph, route list, documentation and unused-code estimates all depend on that shared index. A missing import affects several screens.
 
 ## Findings and changes
 
@@ -41,11 +41,11 @@ Files other than JS/TS can be indexed and searched as text. The graph expresses 
 | P1 | Change-impact review | For each PR show changed exports, affected routes, components and relevant tests. Explain each link with a source line. Compare against manually reviewed PRs before publishing confidence scores. |
 | P1 | Security inbox | Ingest existing code-scanning, dependency and secret alerts with authorization. Match repository and SHA, normalize rule ID and location, deduplicate, track owner and remediation, verify closure on the next scan. Never expose raw secret values to chat. |
 | P1 | Grounded onboarding | Generate a short architecture tour from entry points, APIs and high-connectivity modules. Add folder aggregation, symbol references, JSX render edges, and an Ask about selection action. Measure answer correctness and citation support on a fixed question set. |
-| P2 | Team and mobile product | Saved tours, shared annotations and mobile PR summaries with deep links. Add billing after repeat team use. Track cost per indexed change and per answered question. |
+| P2 | Team product and editor extensions | Saved tours, shared annotations and PR summaries with deep links. VS Code and Cursor extensions follow the web app, see MVP-SCOPE. Add billing after repeat team use. Track cost per indexed change and per answered question. |
 | P2 | Language expansion | Prioritize Python next. Add one parser and resolver pair at a time with fixtures for packages, cycles and aliases. Surface unresolved relationships explicitly. |
 
 ## Suggested pilot
 
-Start with five TypeScript teams. Ask each to trace one feature and assess one change in a repository unfamiliar to them. Compare time and missed dependencies against their normal workflow. Review every unsupported citation. Advance to a paid pilot only when teams return for a second real change and the isolation gates pass. Keep iOS focused on reviewing changes away from a laptop.
+Start with five TypeScript teams. Ask each to trace one feature and assess one change in a repository unfamiliar to them. Compare time and missed dependencies against their normal workflow. Review every unsupported citation. Advance to a paid pilot only when teams return for a second real change and the isolation gates pass.
 
 References for the next implementation include [OWASP multi-tenant guidance](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html) and [GitHub SARIF support](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support).

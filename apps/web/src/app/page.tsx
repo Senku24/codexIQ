@@ -1,6 +1,40 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ImportForm } from "@/components/import-form";
+import { LandingHeroGraph } from "@/components/landing-hero-graph";
+import { LandingExplorer } from "@/components/landing-explorer";
+import { LandingSteps } from "@/components/landing-steps";
+import { LandingFaq } from "@/components/landing-faq";
+import { Badge, statusTone } from "@/components/ui/badge";
+import { Empty } from "@/components/ui/empty";
 import { api, type Repo } from "@/lib/api";
+import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
+import { formatCount } from "@/lib/format";
+
+export const metadata: Metadata = {
+  title: "Understand a codebase before you change it",
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+};
+
+const FAQ = [
+  [
+    "What does CodexIQ analyse?",
+    "JavaScript and TypeScript files are parsed for imports, exported symbols, React components and Express-style routes. Other text files are searchable.",
+  ],
+  [
+    "Does it change my repository?",
+    "No. CodexIQ makes a shallow clone, reads it, and deletes it after indexing. It does not run any code from the repository.",
+  ],
+  [
+    "What leaves the server?",
+    "Only when AI features are enabled. Code chunks go to the embedding provider. Chat questions, excerpts and history go to the chat provider.",
+  ],
+  [
+    "Which repositories are supported?",
+    "Public GitHub repositories. Private repositories need an authorised GitHub App, which is not available yet.",
+  ],
+] as const;
 
 async function loadRepos(): Promise<Repo[] | null> {
   try {
@@ -11,106 +45,146 @@ async function loadRepos(): Promise<Repo[] | null> {
   }
 }
 
-function statusStyle(status: Repo["status"]) {
-  if (status === "ready") return "badge-mint";
-  if (status === "failed") return "badge-pink";
-  return "badge-amber";
+function jsonLd(base: string) {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: SITE_NAME,
+        url: base,
+        applicationCategory: "DeveloperApplication",
+        operatingSystem: "Web",
+        description: SITE_DESCRIPTION,
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: FAQ.map(([q, a]) => ({
+          "@type": "Question",
+          name: q,
+          acceptedAnswer: { "@type": "Answer", text: a },
+        })),
+      },
+    ],
+  };
+}
+
+function SectionHead({ id, title, text }: { id: string; title: string; text: string }) {
+  return (
+    <div className="max-w-2xl space-y-3">
+      <h2 id={id} className="text-3xl font-semibold tracking-tight sm:text-4xl">
+        {title}
+      </h2>
+      <p className="text-lg text-ink-2">{text}</p>
+    </div>
+  );
 }
 
 export default async function HomePage() {
   const response = await loadRepos();
   const repos = response ?? [];
+  const base = siteUrl();
 
   return (
-    <div className="space-y-12">
-      <section className="fade-up max-w-2xl space-y-5">
-        <p className="badge badge-cyan w-fit">AI codebase intelligence</p>
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
-          <span className="text-gradient">Understand any codebase</span>
-          <br />
-          <span className="text-primary/90">in minutes, not weeks.</span>
-        </h1>
-        <p className="text-base leading-relaxed text-muted md:text-lg">
-          Import a public GitHub repository. Follow dependencies, ask questions
-          with source citations, and see which files a change could affect.
-        </p>
-        <div className="flex flex-wrap gap-2 pt-1">
-          {["Import", "Parse", "Search", "Chat", "Graph", "Docs"].map(
-            (step, i) => (
-              <span
-                key={step}
-                className="glass rounded-full px-3 py-1 text-xs text-muted"
-                style={{ animationDelay: `${i * 80}ms` }}
-              >
-                <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-400" />
-                {step}
-              </span>
-            ),
-          )}
+    <div className="space-y-24 lg:space-y-32">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd(base)).replace(/</g, "\\u003c") }}
+      />
+
+      <section className="grid items-stretch gap-10 pt-4 lg:grid-cols-[minmax(0,11fr)_minmax(0,12fr)] lg:gap-14 lg:pt-10">
+        <div className="flex flex-col justify-center space-y-8">
+          <h1 className="text-[2.75rem] font-semibold leading-[1.03] tracking-[-0.035em] sm:text-6xl xl:text-[4.25rem]">
+            Open any repo and <span className="text-accent-ink">see how it fits together</span>
+          </h1>
+          <p className="max-w-xl text-lg leading-relaxed text-ink-2">
+            Paste a public GitHub URL. CodexIQ maps the architecture, traces every import and
+            endpoint, and answers questions with links to the exact lines.
+          </p>
+          <div id="import" className="max-w-xl scroll-mt-28">
+            <ImportForm />
+          </div>
+          <p className="text-sm text-faint">
+            JavaScript and TypeScript repositories. Public GitHub only. Indexing takes a few minutes.
+          </p>
+        </div>
+        <div className="card p-5 sm:p-6">
+          <LandingHeroGraph />
         </div>
       </section>
 
-      <section className="fade-up fade-up-delay-1 glow-ring max-w-2xl rounded-2xl glass-strong p-6 md:p-8">
-        <ImportForm />
+      <section aria-labelledby="features-heading" id="features" className="scroll-mt-24 space-y-10">
+        <SectionHead
+          id="features-heading"
+          title="Everything you need to read a codebase"
+          text="Six views built from the repository itself. Pick one to try a sample."
+        />
+        <LandingExplorer />
       </section>
 
-      <section className="fade-up fade-up-delay-2 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-wide text-primary">
-            Repositories
-          </h2>
-          <span className="badge badge-violet">{repos.length} total</span>
+      <section aria-labelledby="how-heading" id="how" className="scroll-mt-24 space-y-10">
+        <SectionHead
+          id="how-heading"
+          title="From a URL to a map in four steps"
+          text="Nothing to install and nothing from the repository is executed."
+        />
+        <LandingSteps />
+      </section>
+
+      <section aria-labelledby="repos-heading" id="repos" className="scroll-mt-24 space-y-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <SectionHead
+            id="repos-heading"
+            title="Your repositories"
+            text="Pick up where you left off. Workspaces open as soon as indexing finishes."
+          />
+          <span className="text-sm text-muted tabular-nums">{repos.length} imported</span>
         </div>
         {!response ? (
-          <p role="alert">
+          <p role="alert" className="text-sm text-bad">
             The API is unavailable. Check the server and reload.
           </p>
         ) : repos.length === 0 ? (
-          <p className="glass rounded-2xl border border-dashed border-white/10 px-4 py-12 text-center text-sm text-muted">
-            No repos yet. Import a public GitHub URL above.
-          </p>
+          <Empty title="No repositories yet">Import a public GitHub URL above to start.</Empty>
         ) : (
-          <ul className="space-y-2">
-            {repos.map((repo, i) => (
-              <li
-                key={repo.id}
-                className="fade-up"
-                style={{ animationDelay: `${0.05 * i}s` }}
-              >
+          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {repos.map((repo) => (
+              <li key={repo.id}>
                 <Link
                   href={`/repos/${repo.id}`}
-                  className="glass glass-hover flex items-center gap-3 rounded-2xl px-4 py-3.5"
+                  className="card card-interactive group flex h-full flex-col gap-3 p-5"
                 >
-                  <span
-                    className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full shadow-[0_0_10px_currentColor] ${
-                      repo.status === "ready"
-                        ? "bg-emerald-400 text-emerald-400"
-                        : repo.status === "failed"
-                          ? "bg-rose-400 text-rose-400"
-                          : "bg-amber-400 text-amber-400 pulse-soft"
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{repo.name}</p>
-                    <p className="truncate text-xs text-muted">
-                      {repo.githubUrl}
-                    </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="truncate text-[0.9375rem] font-medium">{repo.name}</p>
+                    <Badge tone={statusTone(repo.status)}>{repo.status}</Badge>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <span className={`badge ${statusStyle(repo.status)}`}>
-                      {repo.status}
+                  <p className="mono truncate text-xs text-muted">{repo.githubUrl}</p>
+                  <p className="mt-auto flex items-center justify-between pt-2 text-sm text-muted">
+                    <span className="tabular-nums">
+                      {repo.fileCount > 0 ? `${formatCount(repo.fileCount)} files` : "Not indexed"}
                     </span>
-                    {repo.fileCount > 0 && (
-                      <p className="mt-1 text-[11px] text-muted">
-                        {repo.fileCount.toLocaleString()} files
-                      </p>
-                    )}
-                  </div>
+                    <span aria-hidden className="text-ink-2 group-hover:text-accent-ink">
+                      Open →
+                    </span>
+                  </p>
                 </Link>
               </li>
             ))}
           </ul>
         )}
+      </section>
+
+      <section
+        aria-labelledby="faq-heading"
+        id="faq"
+        className="scroll-mt-24 grid gap-10 pb-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16"
+      >
+        <SectionHead
+          id="faq-heading"
+          title="Questions, answered"
+          text="What CodexIQ reads, what it changes, and what leaves the server."
+        />
+        <LandingFaq items={FAQ} />
       </section>
     </div>
   );

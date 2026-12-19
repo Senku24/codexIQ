@@ -1,5 +1,6 @@
 import { prisma } from "../lib/prisma.js";
 import { hybridSearch, type SearchHit } from "../search/hybrid.js";
+import { complete, llmConfigured } from "../lib/llm.js";
 
 export type Citation = {
   path: string;
@@ -10,17 +11,24 @@ export type Citation = {
 const MAX_CONTEXT_CHUNKS = 12;
 const MAX_CHUNK_CHARS = 2_500;
 
-function getAnthropicModel(): string {
-  return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-20250514";
-}
-
 export function chatConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+  return llmConfigured();
 }
 
 function truncate(s: string, max: number): string {
   if (s.length <= max) return s;
   return s.slice(0, max) + "\n/* …truncated */";
+}
+
+/**
+ * Wraps text in a code fence longer than any backtick run inside it, so repo text cannot close the fence
+ * and put instructions outside the quoted block.
+ */
+function fenced(body: string): string {
+  const runs = body.match(/`+/g) ?? [];
+  const longest = runs.reduce((m, r) => Math.max(m, r.length), 0);
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}\n${body}\n${fence}`;
 }
 
 function buildContextBlock(hits: SearchHit[]): string {
@@ -29,7 +37,7 @@ function buildContextBlock(hits: SearchHit[]): string {
     .map((h, i) => {
       const label = `${h.path}:${h.startLine}-${h.endLine}`;
       const body = truncate(h.content, MAX_CHUNK_CHARS);
-      return `### Context ${i + 1} [${label}]\nsource=${h.source} score=${h.score.toFixed(2)}\n\`\`\`\n${body}\n\`\`\``;
+      return `### Context ${i + 1} [${label}]\nsource=${h.source} score=${h.score.toFixed(2)}\n${fenced(body)}`;
     })
     .join("\n\n");
 }
@@ -69,51 +77,17 @@ export function parseCitations(text: string): Citation[] {
   return found;
 }
 
-async function callClaude(system: string, user: string): Promise<string> {
-  const key = process.env.ANTHROPIC_API_KEY!.trim();
-  const model = getAnthropicModel();
-
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    signal: AbortSignal.timeout(45000),
-    headers: {
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 2048,
-      system,
-      messages: [{ role: "user", content: user }],
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Claude API failed (${res.status}): ${body.slice(0, 400)}`);
-  }
-
-  const data = (await res.json()) as {
-    content: { type: string; text?: string }[];
-  };
-  return data.content
-    .filter((c) => c.type === "text" && c.text)
-    .map((c) => c.text!)
-    .join("\n");
-}
-
 function offlineAnswer(question: string, hits: SearchHit[]): string {
   if (hits.length === 0) {
     return (
       "I don't have enough indexed context to answer that yet. " +
       "Re-index the repo (M2 chunks) or try a more specific question about a file or symbol name.\n\n" +
-      "_Note: `ANTHROPIC_API_KEY` is not set — full RAG chat needs Claude. Keyword retrieval still ran._"
+      "_Note: no LLM key is set (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) — full RAG chat needs one. Keyword retrieval still ran._"
     );
   }
 
   const lines = [
-    `**Retrieval-only answer** (set \`ANTHROPIC_API_KEY\` for full AI explanations).\n`,
+    `**Retrieval-only answer** (set \`OPENAI_API_KEY\` or \`ANTHROPIC_API_KEY\` for full AI explanations).\n`,
     `Question: ${question}\n`,
     `Top matches from the index:\n`,
   ];
@@ -124,13 +98,11 @@ function offlineAnswer(question: string, hits: SearchHit[]): string {
         (h.symbolName ? `, ${h.symbolKind} \`${h.symbolName}\`` : "") +
         `)`,
     );
-    lines.push("```");
-    lines.push(truncate(h.content, 500));
-    lines.push("```\n");
+    lines.push(fenced(truncate(h.content, 500)) + "\n");
   }
 
   lines.push(
-    "\nCite these ranges when exploring. With Claude configured, answers will synthesize and cite automatically.",
+    "\nCite these ranges when exploring. With an LLM key configured, answers will synthesize and cite automatically.",
   );
   return lines.join("\n");
 }
@@ -193,7 +165,7 @@ Repository: ${repo.name} (${repo.githubUrl})`;
       .reverse()
       .map((m) => [m.role, m.content.slice(0, 1000)]);
     const user = `## Previous conversation\n${JSON.stringify(history)}\n## Retrieved context\n\n${context || "(no chunks retrieved)"}\n\n## Question\n\n${question}`;
-    answer = await callClaude(system, user);
+    answer = await complete({ system, user, maxTokens: 2048 });
   } else {
     answer = offlineAnswer(question, hits);
   }

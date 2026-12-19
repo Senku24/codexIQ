@@ -47,3 +47,15 @@ No Redis, no queue, no WebSockets. Jobs table + 2s polling.
 - ~50 MB walked source
 - Shallow clone (`--depth 1`)
 - Public GitHub only
+
+## Platform roadmap
+
+| Stage | Surface | Status | Notes |
+|-------|---------|--------|-------|
+| 1 | Web app (Next.js + Express API) | Building now | Private preview per docs/DEPLOY.md |
+| 2 | VS Code extension | Planned | Thin client over the REST API: find a feature's start, dependencies and impact from the editor |
+| 2 | Cursor extension | Planned | Cursor is a VS Code fork, so the VS Code extension should be reused with Cursor-specific checks |
+
+Prerequisites for stage 2: user sessions with per-repository authorization (ASSESSMENT P0), and a hosted API the editor can reach. Extensions must not send API keys or source outside the same disclosure rules as the web app.
+
+The iOS companion was removed. It is not on the roadmap.

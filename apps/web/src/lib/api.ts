@@ -182,6 +182,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
+/** Fire-and-forget: warms the server cache so later tab switches are fast. */
+export function warmRepo(id: string) {
+  void Promise.allSettled([
+    api.getOverview(id),
+    api.getGraph(id),
+    api.getRoutes(id),
+    api.getFlows(id),
+    api.getDeadCode(id),
+  ]);
+}
+
 export const api = {
   listRepos: () => request<{ repos: Repo[] }>("/repos"),
   getRepo: (id: string) => request<{ repo: Repo }>(`/repos/${id}`),
@@ -201,6 +212,11 @@ export const api = {
     ),
   getGraph: (id: string) =>
     request<{ graph: GraphData }>(`/repos/${id}/graph?isolated=1`),
+  getFlows: (id: string) =>
+    request<{
+      pages: { id: string; route: string; filePath: string; kind: "page" | "api" }[];
+      links: { from: string; to: string; via: string }[];
+    }>(`/repos/${id}/flows`),
   getRoutes: (id: string) =>
     request<{ routes: RouteInfo[] }>(`/repos/${id}/routes`),
   getSymbols: (id: string, opts?: { kind?: string; q?: string }) => {

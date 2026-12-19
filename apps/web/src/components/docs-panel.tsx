@@ -2,38 +2,36 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
+import { Empty } from "./ui/empty";
 
-export function DocsPanel({
-  repoId,
-  ready,
-}: {
-  repoId: string;
-  ready: boolean;
-}) {
+export function DocsPanel({ repoId, ready }: { repoId: string; ready: boolean }) {
   const [markdown, setMarkdown] = useState<string | null>(null);
+  const [polish, setPolish] = useState(false);
   const [polished, setPolished] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [usePolish, setUsePolish] = useState(false);
+
+  if (!ready) return <Empty title="The README draft is available when indexing finishes." />;
 
   async function generate() {
-    setLoading(true);
+    setBusy(true);
     setError(null);
+    setCopied(false);
     try {
-      const res = await api.generateDocs(repoId, usePolish);
+      const res = await api.generateDocs(repoId, polish);
       setMarkdown(res.markdown);
       setPolished(res.polished);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Generation failed");
+      setError(err instanceof Error ? err.message : "Could not generate the draft");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   function download() {
     if (!markdown) return;
-    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "CODEXIQ-README.md";
@@ -44,84 +42,45 @@ export function DocsPanel({
   async function copy() {
     if (!markdown) return;
     await navigator.clipboard.writeText(markdown);
-  }
-
-  if (!ready) {
-    return <p className="text-sm text-muted">Docs unlock when indexing finishes.</p>;
+    setCopied(true);
   }
 
   return (
-    <div className="fade-up space-y-4">
-      <div className="glass flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-primary">Documentation generator</p>
-          <p className="mt-1 text-xs text-muted">
-            Builds a README from files, symbols, import edges, and routes.
-            Optional Claude polish if <code className="text-violet-300">ANTHROPIC_API_KEY</code>{" "}
-            is set.
+    <div className="fade-in space-y-5">
+      <div className="card card-pad flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1">
+          <p className="text-sm text-muted">
+            Built from the file tree, languages, entry points and exported symbols. Check every claim before you publish it.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-muted">
-            <input
-              type="checkbox"
-              checked={usePolish}
-              onChange={(e) => setUsePolish(e.target.checked)}
-              className="rounded border-white/20"
-            />
-            Claude polish
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input type="checkbox" checked={polish} onChange={(e) => setPolish(e.target.checked)} className="h-4 w-4 accent-[var(--accent-solid)]" />
+            AI polish
           </label>
-          <button
-            type="button"
-            onClick={() => void generate()}
-            disabled={loading}
-            className="btn-liquid px-4 py-2 text-sm"
-          >
-            {loading ? "Generating…" : "Generate"}
+          <button type="button" className="btn btn-primary" onClick={generate} disabled={busy}>
+            {busy ? "Generating…" : markdown ? "Regenerate" : "Generate draft"}
           </button>
-          {markdown && (
-            <>
-              <button
-                type="button"
-                onClick={() => void copy()}
-                className="glass glass-hover rounded-xl px-3 py-2 text-xs"
-              >
-                Copy
-              </button>
-              <button
-                type="button"
-                onClick={download}
-                className="glass glass-hover rounded-xl px-3 py-2 text-xs"
-              >
-                Download .md
-              </button>
-            </>
-          )}
         </div>
       </div>
 
-      {error && (
-        <p className="text-sm text-rose-300" role="alert">
-          {error}
-        </p>
-      )}
+      {polish && <p className="text-xs text-faint">AI polish sends the draft text to the configured chat provider.</p>}
+      {error && <p role="alert" className="text-sm text-bad">{error}</p>}
 
       {markdown && (
-        <div className="glass-strong overflow-hidden rounded-2xl">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
-            <span className="text-xs text-muted">
-              Preview {polished ? "· polished by Claude" : "· structural draft"}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>{polished ? "Polished by AI" : "Generated without AI"}</span>
+            <span className="ml-auto flex gap-2">
+              <button type="button" className="btn btn-ghost h-8 text-xs" onClick={copy}>
+                {copied ? "Copied" : "Copy"}
+              </button>
+              <button type="button" className="btn btn-ghost h-8 text-xs" onClick={download}>
+                Download .md
+              </button>
             </span>
           </div>
-          <pre className="max-h-[min(65vh,520px)] overflow-auto p-4 font-mono text-[11px] leading-relaxed text-muted whitespace-pre-wrap">
-            {markdown}
-          </pre>
-        </div>
-      )}
-
-      {!markdown && !loading && (
-        <div className="glass rounded-2xl border border-dashed border-white/10 px-4 py-12 text-center text-sm text-muted">
-          Generate living docs from your index — no hand-written README required.
+          <pre className="card max-h-[60vh] overflow-auto whitespace-pre-wrap p-5 font-mono text-xs leading-relaxed text-ink-2">{markdown}</pre>
         </div>
       )}
     </div>

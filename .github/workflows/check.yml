@@ -16,6 +16,7 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       DATABASE_URL: postgresql://postgres:localtest@localhost:5432/codexiq
+      DIRECT_URL: postgresql://postgres:localtest@localhost:5432/codexiq
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +31,7 @@ jobs:
       - run: npm run build
       - run: docker compose -f compose.preview.yml config --quiet
         env:
-          DB_PASSWORD: localtest
+          DATABASE_URL: postgresql://user:pass@ep-example.neon.tech/neondb?sslmode=require&pgbouncer=true
+          DIRECT_URL: postgresql://user:pass@ep-example.neon.tech/neondb?sslmode=require
           DOMAIN: preview.example.com
           PASSWORD_HASH: config-check-only

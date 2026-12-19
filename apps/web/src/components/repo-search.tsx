@@ -2,131 +2,83 @@
 
 import { useState } from "react";
 import { api, type SearchHit } from "@/lib/api";
-import { cn } from "@/lib/cn";
-
-const SOURCE_BADGE: Record<SearchHit["source"], string> = {
-  vector: "badge-violet",
-  path: "badge-mint",
-  symbol: "badge-cyan",
-  keyword: "badge-amber",
-};
+import { Badge } from "./ui/badge";
+import { Empty } from "./ui/empty";
 
 export function RepoSearch({
   repoId,
   onOpenFile,
 }: {
   repoId: string;
-  onOpenFile?: (path: string, line?: number) => void;
+  onOpenFile: (path: string, line?: number) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [mode, setMode] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searched, setSearched] = useState(false);
 
-  async function runSearch(e?: React.FormEvent) {
-    e?.preventDefault();
-    if (!q.trim()) return;
-    setLoading(true);
+  async function run(e: React.FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    if (!q) return;
+    setBusy(true);
     setError(null);
-    setSearched(true);
     try {
-      const res = await api.search(repoId, q.trim());
+      const res = await api.search(repoId, q, 25);
       setHits(res.hits);
-      setMode(
-        res.mode === "hybrid"
-          ? `hybrid · ${res.embeddingProvider}`
-          : "keyword (path + symbols + content)"
-      );
+      setMode(res.mode === "hybrid" ? `Semantic and keyword · ${res.embeddingProvider}` : "Keyword");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Search failed");
-      setHits([]);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-4 fade-up">
-      <form onSubmit={runSearch} className="flex flex-col gap-3 sm:flex-row">
+    <div className="fade-in space-y-5">
+      <form onSubmit={run} role="search" className="flex flex-col gap-2 sm:flex-row">
+        <label className="sr-only" htmlFor="code-search">Search the code</label>
         <input
+          id="code-search"
           type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder='Try "JWT middleware", a filename, or a function name…'
-          className="input-liquid flex-1 px-4 py-3.5 text-sm"
+          className="field"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search for a symbol, phrase or concept"
         />
-        <button
-          type="submit"
-          disabled={loading || !q.trim()}
-          className="btn-liquid px-6 py-3.5 text-sm"
-        >
-          {loading ? "Searching…" : "Search"}
+        <button type="submit" className="btn btn-primary shrink-0" disabled={busy || !query.trim()}>
+          {busy ? "Searching…" : "Search"}
         </button>
       </form>
 
-      {mode && (
-        <p className="text-xs text-muted">
-          Mode: <span className="text-cyan-300">{mode}</span>
-          {!mode.startsWith("hybrid") && (
-            <span>
-              {" "}
-              · set{" "}
-              <code className="text-violet-300">OPENAI_API_KEY</code> or{" "}
-              <code className="text-violet-300">VOYAGE_API_KEY</code> + re-index
-              for vectors
-            </span>
-          )}
-        </p>
-      )}
+      {mode && <p className="text-xs text-muted">{mode}</p>}
+      {error && <p role="alert" className="text-sm text-bad">{error}</p>}
 
-      {error && (
-        <p className="text-sm text-rose-300" role="alert">
-          {error}
-        </p>
-      )}
+      {hits && hits.length === 0 && <Empty title="No matches." />}
 
-      {searched && !loading && hits.length === 0 && !error && (
-        <p className="glass rounded-2xl border border-dashed border-white/10 px-4 py-10 text-center text-sm text-muted">
-          No hits. Re-index if this repo predates M2 chunks.
-        </p>
-      )}
-
-      <ul className="space-y-3">
-        {hits.map((h, i) => (
-          <li
-            key={`${h.chunkId}-${h.path}-${h.startLine}`}
-            className="glass glass-hover overflow-hidden rounded-2xl"
-            style={{ animationDelay: `${i * 40}ms` }}
-          >
-            <div className="flex flex-wrap items-center gap-2 border-b border-white/8 px-3 py-2.5">
-              <span className={cn("badge", SOURCE_BADGE[h.source])}>
-                {h.source}
-              </span>
+      {hits && hits.length > 0 && (
+        <ul className="card divide-y divide-[var(--line)] overflow-hidden">
+          {hits.map((h) => (
+            <li key={h.chunkId}>
               <button
                 type="button"
-                onClick={() => onOpenFile?.(h.path, h.startLine)}
-                className="font-mono text-xs text-primary transition hover:text-cyan-300"
+                onClick={() => onOpenFile(h.path, h.startLine)}
+                className="block w-full space-y-1.5 px-4 py-3 text-left hover:bg-[var(--surface-2)]"
               >
-                {h.path}:{h.startLine}
-                {h.endLine !== h.startLine ? `-${h.endLine}` : ""}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="mono min-w-0 truncate text-xs text-ink-2">
+                    {h.path}:{h.startLine}
+                  </span>
+                  {h.symbolName && <Badge>{h.symbolKind ? `${h.symbolKind} ` : ""}{h.symbolName}</Badge>}
+                  <span className="ml-auto text-[11px] uppercase tracking-wide text-faint">{h.source}</span>
+                </div>
+                <pre className="mono line-clamp-3 overflow-hidden whitespace-pre-wrap text-xs text-muted">{h.content}</pre>
               </button>
-              {h.symbolName && (
-                <span className="font-mono text-xs text-muted">
-                  {h.symbolKind} {h.symbolName}
-                </span>
-              )}
-              <span className="ml-auto font-mono text-[10px] text-violet-300">
-                {(h.score * 100).toFixed(0)}%
-              </span>
-            </div>
-            <pre className="max-h-40 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-muted whitespace-pre-wrap">
-              {h.content}
-            </pre>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
