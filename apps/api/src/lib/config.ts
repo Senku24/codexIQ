@@ -11,6 +11,8 @@ const schema = z.object({
   WEB_ORIGIN: z.string().url("must be an absolute URL").default("http://localhost:3000"),
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(20),
+  /** Delete finished repositories older than this many hours. 0 keeps them until deleted by hand. */
+  REPO_TTL_HOURS: z.coerce.number().min(0).max(24 * 365).default(0),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
 });
 

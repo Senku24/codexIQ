@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DeleteRepoButton } from "@/components/delete-repo-button";
 import Link from "next/link";
 import { ImportForm } from "@/components/import-form";
 import { LandingHeroGraph } from "@/components/landing-hero-graph";
@@ -149,7 +150,7 @@ export default async function HomePage() {
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {repos.map((repo) => (
-              <li key={repo.id}>
+              <li key={repo.id} className="relative">
                 <Link
                   href={`/repos/${repo.id}`}
                   className="card card-interactive group flex h-full flex-col gap-3 p-5"
@@ -168,6 +169,9 @@ export default async function HomePage() {
                     </span>
                   </p>
                 </Link>
+                <div className="absolute right-3 top-12">
+                  <DeleteRepoButton repoId={repo.id} compact disabled={repo.status === "pending" || repo.status === "indexing"} />
+                </div>
               </li>
             ))}
           </ul>

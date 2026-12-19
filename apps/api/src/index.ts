@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import { startPurgeTimer } from "./lib/purge.js";
 import { prisma } from "./lib/prisma.js";
 import { loadConfig } from "./lib/config.js";
 import { rateLimit } from "./lib/rate-limit.js";
@@ -139,6 +140,7 @@ await prisma.$transaction([
 
 const server = app.listen(config.PORT, config.API_HOST, () => {
   console.log(`CodexIQ API listening on ${config.API_HOST}:${config.PORT}`);
+  startPurgeTimer(config.REPO_TTL_HOURS);
 });
 
 let stopping = false;

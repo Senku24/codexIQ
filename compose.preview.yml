@@ -19,6 +19,7 @@ services:
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
       TRUST_PROXY: ${TRUST_PROXY:-1}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
+      REPO_TTL_HOURS: ${REPO_TTL_HOURS:-0}
     mem_limit: 3g
     tmpfs:
       - /tmp:size=768m,mode=1777

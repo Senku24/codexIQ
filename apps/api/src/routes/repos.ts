@@ -8,6 +8,7 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { parseGithubUrl } from "../lib/github.js";
 import { runIndexJob } from "../indexer/pipeline.js";
+import { invalidateRepoCache } from "../lib/response-cache.js";
 import { hybridSearch } from "../search/hybrid.js";
 import { extractLinks, extractPages } from "../analysis/flows.js";
 import {
@@ -138,6 +139,25 @@ reposRouter.get(
       },
     });
     res.json({ repos });
+  }),
+);
+
+// DELETE /repos/:id — remove a repository and everything derived from it (cascades)
+reposRouter.delete(
+  "/:id",
+  route(async (req, res) => {
+    const repo = await prisma.repo.findUnique({ where: { id: req.params.id }, select: { id: true, status: true } });
+    if (!repo) {
+      res.status(404).json({ error: "Repo not found" });
+      return;
+    }
+    if (repo.status === "pending" || repo.status === "indexing") {
+      res.status(409).json({ error: "Indexing is still running. Delete it when it finishes." });
+      return;
+    }
+    await prisma.repo.delete({ where: { id: repo.id } });
+    invalidateRepoCache(repo.id);
+    res.json({ ok: true });
   }),
 );
 

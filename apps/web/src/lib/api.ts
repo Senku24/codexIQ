@@ -199,6 +199,7 @@ export const api = {
   getJob: (id: string) => request<{ job: Job }>(`/repos/${id}/job`),
   getOverview: (id: string) =>
     request<{ overview: Overview }>(`/repos/${id}/overview`),
+  deleteRepo: (id: string) => request<{ ok: true }>(`/repos/${id}`, { method: "DELETE" }),
   importRepo: (url: string) =>
     request<{ repo: Repo; job: Job }>("/repos", {
       method: "POST",

@@ -1,9 +1,9 @@
 /**
  * Embedding providers for code chunks.
- * EMBEDDING_PROVIDER=openai|voyage forces a provider (it is "none" if that
- * key is missing). Otherwise OpenAI text-embedding-3-small is used when
- * OPENAI_API_KEY is set, then Voyage voyage-code-3 when VOYAGE_API_KEY is set.
- * Both produce EMBEDDING_DIMS vectors. With no key, keyword search still works.
+ * Embeddings are OFF by default: indexing is faster, nothing is sent to an
+ * embedding provider, and search and chat use keyword and symbol matching.
+ * Set EMBEDDING_PROVIDER=openai|voyage to opt in (it is "none" if that
+ * provider's key is missing). Both produce EMBEDDING_DIMS vectors.
  */
 
 export const EMBEDDING_DIMS = 1024;
@@ -17,8 +17,6 @@ export function getEmbeddingProvider(): EmbeddingProvider {
 
   if (forced === "openai") return hasOpenAI ? "openai" : "none";
   if (forced === "voyage") return hasVoyage ? "voyage" : "none";
-  if (hasOpenAI) return "openai";
-  if (hasVoyage) return "voyage";
   return "none";
 }
 

@@ -17,6 +17,7 @@ import { DeadCodePanel } from "./dead-code-panel";
 import { DocsPanel } from "./docs-panel";
 import { FileTree } from "./file-tree";
 import { CodeViewer } from "./code-viewer";
+import { DeleteRepoButton } from "./delete-repo-button";
 import { LandingHeroGraph } from "./landing-hero-graph";
 import { ActionDock, type OverlayId } from "./action-dock";
 import { FloatingWindow } from "./floating-window";
@@ -222,10 +223,13 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
             <p className="mono truncate text-xs text-muted">{repo.githubUrl.replace("https://", "")}</p>
           </div>
         </div>
-        <a href={repo.githubUrl} target="_blank" rel="noreferrer" className="btn btn-ghost rounded-full">
-          View on GitHub
-          <ExternalIcon className="text-muted" />
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <a href={repo.githubUrl} target="_blank" rel="noreferrer" className="btn btn-ghost rounded-full">
+            View on GitHub
+            <ExternalIcon className="text-muted" />
+          </a>
+          <DeleteRepoButton repoId={repo.id} disabled={busy} />
+        </div>
       </header>
 
       <div className={busy ? "grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" : undefined}>

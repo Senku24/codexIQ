@@ -22,7 +22,7 @@ Do not start editing a folder until you have read its `CONTEXT.md`.
 ## 3. Project rules
 
 - **Scope:** the web app (Next.js UI + Express API) is the only product surface. VS Code and Cursor extensions are planned (`docs/MVP-SCOPE.md`). The iOS companion was removed; do not recreate it.
-- **AI providers:** OpenAI is the default for embeddings and chat. Anthropic and Voyage remain supported. Selection logic lives in `apps/api/src/lib/llm.ts` and `apps/api/src/lib/embeddings.ts`. Any new env var must be added to `.env.example`, `compose.preview.yml` and `docs/DEPLOY.md` where relevant.
+- **AI providers:** OpenAI is the default for chat. Embeddings are off unless `EMBEDDING_PROVIDER` is set (keyword and symbol search by default). Anthropic and Voyage remain supported. Selection logic lives in `apps/api/src/lib/llm.ts` and `apps/api/src/lib/embeddings.ts`. Any new env var must be added to `.env.example`, `compose.preview.yml` and `docs/DEPLOY.md` where relevant.
 - **Secrets:** never commit `.env`, `.env.local` or key values. Use `.env.example` for variable names only. Do not print key values into chat, logs or docs. Local `apps/api/.env` and `apps/web/.env.local` exist; read them only for variable names.
 - **Source disclosure:** embeddings send code chunks, chat sends excerpts and history, doc polish sends a draft. Do not add a provider call without documenting what it sends in `docs/DEPLOY.md`.
 - **Exposure:** only the gateway publishes ports in the preview. Do not expose 3000, 4000 or 5432. The API does not authenticate direct traffic (see `docs/ASSESSMENT.md`, P0 items).
@@ -51,7 +51,7 @@ Verification before reporting a change as done: run `npm test` and `npm run buil
 
 Defined in `apps/api/src/routes/repos.ts`, mounted at `/repos`. Full detail in `apps/api/src/CONTEXT.md` and `apps/api/src/routes/CONTEXT.md`.
 
-`POST /repos` import · `GET /repos`, `GET /repos/:id` · `GET /repos/:id/job` · `GET /repos/:id/files?path=` · `GET /repos/:id/overview` · `GET /repos/:id/symbols` · `GET /repos/:id/graph` · `GET /repos/:id/routes` · `GET /repos/:id/flows` · `GET /repos/:id/search?q=` · `GET /repos/:id/deadcode` · `POST /repos/:id/generate-docs` · `GET /repos/:id/chats` · `GET /repos/:id/chats/:chatId` · `POST /repos/:id/chat`
+`POST /repos` import · `GET /repos`, `GET /repos/:id`, `DELETE /repos/:id` · `GET /repos/:id/job` · `GET /repos/:id/files?path=` · `GET /repos/:id/overview` · `GET /repos/:id/symbols` · `GET /repos/:id/graph` · `GET /repos/:id/routes` · `GET /repos/:id/flows` · `GET /repos/:id/search?q=` · `GET /repos/:id/deadcode` · `POST /repos/:id/generate-docs` · `GET /repos/:id/chats` · `GET /repos/:id/chats/:chatId` · `POST /repos/:id/chat`
 
 Health: `GET /health` is liveness and reports the active embedding and chat providers. `GET /readyz` checks the database and is used by Compose.
 
@@ -68,6 +68,7 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `VOYAGE_API_KEY`, `VOYAGE_EMBEDDING_MODEL` | Voyage embeddings (alternative) |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Anthropic chat (alternative) |
 | `TRUST_PROXY` | Proxy hops trusted for client IP (default 1) |
+| `REPO_TTL_HOURS` | Auto-delete finished repos after N hours (default 0 = keep) |
 | `RATE_LIMIT_PER_MINUTE` | Per-IP limit on import, chat and doc generation (default 20) |
 | `SHUTDOWN_TIMEOUT_MS` | Forced exit after SIGTERM (default 10000) |
 | `API_HOST` | API bind address (default 127.0.0.1; the Docker image sets 0.0.0.0) |

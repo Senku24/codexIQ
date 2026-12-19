@@ -130,7 +130,7 @@ test("index last lines of large functions", () => {
   assert.ok(chunks.at(-1)?.content.includes("last statement"));
 });
 
-test("OpenAI is preferred for embeddings and chat; explicit overrides are honored", () => {
+test("OpenAI is preferred for chat; embeddings are opt-in; explicit overrides are honored", () => {
   const keys = [
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
@@ -144,10 +144,12 @@ test("OpenAI is preferred for embeddings and chat; explicit overrides are honore
     process.env.ANTHROPIC_API_KEY = "test-anthropic";
     process.env.VOYAGE_API_KEY = "test-voyage";
     assert.equal(getLlmProvider(), "anthropic");
-    assert.equal(getEmbeddingProvider(), "voyage");
+    assert.equal(getEmbeddingProvider(), "none");
 
     process.env.OPENAI_API_KEY = "test-openai";
     assert.equal(getLlmProvider(), "openai");
+    assert.equal(getEmbeddingProvider(), "none");
+    process.env.EMBEDDING_PROVIDER = "openai";
     assert.equal(getEmbeddingProvider(), "openai");
 
     process.env.LLM_PROVIDER = "anthropic";

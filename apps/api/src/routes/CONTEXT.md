@@ -12,7 +12,7 @@ Every `/repos` endpoint. Validates input with zod and delegates to indexer, anal
 
 Endpoints (all under `/repos`):
 - `POST /` import a public GitHub URL (zod `importSchema`). Returns 429 when the same repo is importing or two imports are already running. Otherwise creates repo and job and starts `runIndexJob` in the background.
-- `GET /` list repos. `GET /:id` repo detail.
+- `GET /` list repos. `GET /:id` repo detail. `DELETE /:id` removes the repo and all derived rows by cascade (409 while pending or indexing).
 - `GET /:id/job` latest job (progress and phase).
 - `GET /:id/overview` counts by symbol kind and by language, sample symbols, stats.
 - `GET /:id/files?path=` file tree, or file content for one path.
@@ -41,3 +41,4 @@ Response shapes are typed in `apps/web/src/lib/api.ts`. Changing a field name he
 
 2026-12-19: added `/:id/flows`. Added the response cache for read-only repo GETs. Cache is wired in `index.ts`.
 2026-12-19: `GET /:id/symbols` returns 400 for an unknown `kind`. `GET /:id/flows` runs its repo check and path query in parallel. Search, deadcode and flows share a 60/min per-IP limit (set in `index.ts`).
+2026-12-20: added `DELETE /:id`.
