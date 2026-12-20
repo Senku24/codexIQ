@@ -70,6 +70,7 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `TRUST_PROXY` | Proxy hops trusted for client IP (default 1) |
 | `RETENTION_HOURS` | Hours a repo is kept after indexing finishes, then auto-deleted (default 24, 0 = keep) |
 | `IMPORTS_PER_DAY` | Imports one user may start per rolling 24 h (default 1; failed imports do not count) |
+| `AI_ENABLED`, `AI_CHATS_PER_USER_PER_DAY`, `AI_DAILY_CALL_CAP` | Paid AI limits: master switch (default true), calls per user per UTC day (15), calls across all users per UTC day (200). Over a limit the answer is search results only |
 | `BLOCKED_GITHUB_LOGINS` | Comma-separated GitHub logins the API refuses (optional kill switch) |
 | `RATE_LIMIT_PER_MINUTE` | Per-IP limit on import, chat and doc generation (default 20) |
 | `SHUTDOWN_TIMEOUT_MS` | Forced exit after SIGTERM (default 10000) |

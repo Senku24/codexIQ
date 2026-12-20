@@ -136,3 +136,46 @@ test("config: v3 defaults (24 h retention, one import per day) and blocked login
   assert.equal(cfg.IMPORTS_PER_DAY, 1);
   assert.deepEqual([...parseBlockedLogins(" Evil, spam-bot ,,")], ["evil", "spam-bot"]);
 });
+
+import { evaluateAiCaps, utcDay } from "../apps/api/src/lib/quota.ts";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+test("ai caps: switch, per-user share and global ceiling apply in that order", () => {
+  const base = { enabled: true, perUser: 15, globalCap: 200, userCalls: 0, globalCalls: 0 };
+  assert.equal(evaluateAiCaps(base).allowed, true);
+  assert.deepEqual(evaluateAiCaps({ ...base, enabled: false }), {
+    allowed: false,
+    reason: "disabled",
+    message: "AI answers are switched off on this server.",
+  });
+  const user = evaluateAiCaps({ ...base, userCalls: 15 });
+  assert.equal(user.allowed, false);
+  assert.equal(!user.allowed && user.reason, "user");
+  assert.equal(evaluateAiCaps({ ...base, userCalls: 14 }).allowed, true);
+  const global = evaluateAiCaps({ ...base, globalCalls: 200 });
+  assert.equal(!global.allowed && global.reason, "global");
+  // With a share of 0 nobody gets AI, whatever the global count is.
+  assert.equal(evaluateAiCaps({ ...base, perUser: 0 }).allowed, false);
+});
+
+test("ai caps: usage is counted per UTC day", () => {
+  assert.equal(utcDay(new Date("2026-12-21T23:59:59Z")).toISOString(), "2026-12-21T00:00:00.000Z");
+  assert.equal(utcDay(new Date("2026-12-22T00:00:01Z")).toISOString(), "2026-12-22T00:00:00.000Z");
+});
+
+test("secrets: the web app never reads an AI provider key", () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(name)) files.push(p);
+    }
+  };
+  walk(new URL("../apps/web/src", import.meta.url).pathname);
+  assert.ok(files.length > 10);
+  for (const f of files) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /OPENAI_|ANTHROPIC_|VOYAGE_/, `${f} must not touch AI provider keys`);
+  }
+});

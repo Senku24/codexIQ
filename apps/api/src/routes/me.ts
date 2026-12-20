@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { prisma } from "../lib/prisma.js";
 import { getConfig } from "../lib/config.js";
-import { importQuota } from "../lib/quota.js";
+import { aiCallsToday, importQuota } from "../lib/quota.js";
 import { forgetUser } from "../lib/identity.js";
 import { invalidateRepoCache } from "../lib/response-cache.js";
 
@@ -18,9 +18,11 @@ meRouter.get(
     const user = req.user!;
     const config = getConfig();
     const quota = await importQuota(user.subject, config.IMPORTS_PER_DAY);
+    const aiUsed = await aiCallsToday(user.subject);
     res.json({
       user: { login: user.login },
       limits: { importsPerDay: config.IMPORTS_PER_DAY, retentionHours: config.RETENTION_HOURS },
+      ai: { enabled: config.AI_ENABLED, used: aiUsed, limit: config.AI_CHATS_PER_USER_PER_DAY },
       imports: { used: quota.used, limit: quota.limit, resetAt: quota.resetAt?.toISOString() ?? null },
     });
   }),

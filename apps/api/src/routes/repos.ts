@@ -22,7 +22,7 @@ import {
   runChat,
 } from "../chat/rag.js";
 import { getConfig } from "../lib/config.js";
-import { finishImport, reserveImport } from "../lib/quota.js";
+import { finishImport, reserveAiCall, reserveImport, type AiDecision } from "../lib/quota.js";
 import { analyzeDeadCode } from "../analysis/deadcode.js";
 import { generateRepoDocs } from "../analysis/docs.js";
 
@@ -45,6 +45,17 @@ const activeImports = new Set<string>();
 function publicRepo<T extends { ownerId?: string | null }>(repo: T): Omit<T, "ownerId"> {
   const { ownerId: _owner, ...rest } = repo;
   return rest;
+}
+
+/** Counts one paid AI call for this user, or says why not. No call is counted when no AI key is set. */
+async function aiDecision(req: Request, wanted: boolean): Promise<AiDecision> {
+  if (!wanted || !chatConfigured()) return { allowed: true };
+  const config = getConfig();
+  return reserveAiCall(req.user!.subject, {
+    enabled: config.AI_ENABLED,
+    perUser: config.AI_CHATS_PER_USER_PER_DAY,
+    globalCap: config.AI_DAILY_CALL_CAP,
+  });
 }
 
 // Every route with :id first proves the repo belongs to the caller. A repo that exists but belongs
@@ -709,7 +720,8 @@ reposRouter.post(
         res.status(409).json({ error: "Repository is not ready yet" });
         return;
       }
-      const docs = await generateRepoDocs(repoId, { polish: body.polish });
+      const ai = await aiDecision(req, body.polish === true);
+      const docs = await generateRepoDocs(repoId, { polish: body.polish, aiAllowed: ai.allowed });
       res.json(docs);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -789,7 +801,11 @@ reposRouter.post(
         return;
       }
 
-      const result = await runChat(repoId, body.message.trim(), body.chatId);
+      const ai = await aiDecision(req, true);
+      const result = await runChat(repoId, body.message.trim(), body.chatId, {
+        allowed: ai.allowed,
+        notice: ai.allowed ? undefined : ai.message,
+      });
       res.status(201).json({
         ...result,
         chatConfigured: chatConfigured(),

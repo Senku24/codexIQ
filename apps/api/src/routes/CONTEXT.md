@@ -25,7 +25,8 @@ Endpoints (all under `/repos`):
 - `GET /:id/deadcode` dead-code candidates with confidence.
 - `GET /:id/flows` user flow: `pages` (Next.js app and pages routes, dynamic segments as `:x`) and `links` (href, push/replace, redirect, and layout nav links). Loads file content only for page and layout files.
 - Read-only GETs (overview, files, symbols, graph, routes, deadcode, flows) pass through `lib/response-cache.ts` (`X-Cache: HIT|MISS`).
-- `POST /:id/generate-docs` body `{ polish?: boolean }`, README markdown.
+- `POST /:id/generate-docs` body `{ polish?: boolean }`, README markdown. Polish counts as one AI call (see caps below).
+- AI caps: chat and polish call `aiDecision()` (`reserveAiCall`): `AI_ENABLED`, `AI_CHATS_PER_USER_PER_DAY`, `AI_DAILY_CALL_CAP`. Over a cap, chat answers with search results plus a notice and polish is skipped. Nothing is counted when no AI key is set.
 - `GET /:id/chats`, `GET /:id/chats/:chatId` chat sessions and messages.
 - `POST /:id/chat` body `{ message, chatId? }`, RAG answer with citations.
 
