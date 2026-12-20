@@ -8,7 +8,7 @@ Prisma schema for Postgres with the pgvector extension.
 ## Contents
 | Path | Role |
 |------|------|
-| `schema.prisma` | Generator `prisma-client-js` (preview feature `postgresqlExtensions`). Datasource `postgresql` from `DATABASE_URL`, extension `vector`. Enums: `RepoStatus` (pending, indexing, ready, failed), `JobPhase` (cloning, walking, parsing, embedding, done, failed), `SymbolKind`. Models: `Repo`, `Job`, `File`, `Symbol`, `Edge`, `Route`, `Chunk` (1024-dim embedding), `Chat`, `Message`. |
+| `schema.prisma` | Generator `prisma-client-js` (preview feature `postgresqlExtensions`). Datasource `postgresql` from `DATABASE_URL`, extension `vector`. Enums: `RepoStatus` (pending, indexing, ready, failed), `JobPhase` (cloning, walking, parsing, embedding, done, failed), `SymbolKind`, `ImportOutcome` (started, succeeded, failed). Models: `User` (GitHub id and login), `ImportEvent` (import quota ledger, keyed by hashed GitHub id), `UsageDay` (AI calls per user per UTC day), `Repo` (now with nullable `ownerId` and `expiresAt`), `Job`, `File`, `Symbol`, `Edge`, `Route`, `Chunk` (1024-dim embedding), `Chat`, `Message`. |
 | `migrations/` | Ordered SQL migrations. See `migrations/CONTEXT.md`. |
 
 ## Depends on
@@ -23,4 +23,5 @@ Postgres with the vector extension.
 - Chunk embedding dimension is fixed at 1024 (`EMBEDDING_DIMS`).
 
 ## Last updated
+2026-12-21: added User, ImportEvent, UsageDay, Repo.ownerId and Repo.expiresAt (v3).
 2026-12-19: initial map.
