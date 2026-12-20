@@ -87,7 +87,7 @@ Browser ──▶ Vercel (GitHub sign-in, /api proxy) ──x-codexiq-token + us
 | Render | `RETENTION_HOURS`, `IMPORTS_PER_DAY` | `24` and `1` (defaults) |
 | Render | `AI_ENABLED`, `AI_CHATS_PER_USER_PER_DAY`, `AI_DAILY_CALL_CAP` | `true`, `15`, `200`. Set `AI_ENABLED=false` to stop all paid AI calls at once |
 | Render | `BLOCKED_GITHUB_LOGINS` | Optional comma-separated logins to refuse |
-| Render | `WEB_ORIGIN` | Public Vercel URL, no trailing slash |
+| Render | `WEB_ORIGIN` | Public site URL (the custom domain), no trailing slash |
 | Render | AI keys (optional) | `OPENAI_API_KEY`, `OPENAI_CHAT_MODEL`, see the AI section above for disclosure |
 | Vercel | `INTERNAL_API_URL` | Render service URL, for example `https://codexiq-api.onrender.com` |
 | Vercel | `NEXT_PUBLIC_API_URL` | `/api` |
@@ -96,7 +96,7 @@ Browser ──▶ Vercel (GitHub sign-in, /api proxy) ──x-codexiq-token + us
 | Vercel | `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | From a GitHub OAuth app. Callback URL `https://<site>/api/auth/callback/github` |
 | Vercel | `CRON_SECRET` | Random string. Vercel Cron sends it as a Bearer token to `/api/cron/purge` |
 
-`NEXT_PUBLIC_SITE_URL` is optional on Vercel (the production domain is used when unset).
+`NEXT_PUBLIC_SITE_URL` should be the public site URL (the custom domain). It is read at build time. When unset, the Vercel production domain is used. In the GitHub OAuth app add one callback URL per host people use: `https://<custom domain>/api/auth/callback/github`, and the `*.vercel.app` one while that address stays live.
 
 ### Steps
 
