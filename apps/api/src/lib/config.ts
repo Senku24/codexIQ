@@ -15,7 +15,7 @@ const schema = z.object({
   REPO_TTL_HOURS: z.coerce.number().min(0).max(24 * 365).default(0),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
   /** When set, every request except /health and /readyz must send it in the x-codexiq-token header. */
-  API_SHARED_SECRET: z.string().min(16, "must be at least 16 characters").optional(),
+  API_SHARED_SECRET: z.string().trim().min(16, "must be at least 16 characters").optional(),
 });
 
 export type Config = z.infer<typeof schema>;

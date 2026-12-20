@@ -164,8 +164,8 @@ export type ChatResponse = {
 
 /** Server-side calls to a hosted API carry the shared secret. It never reaches the browser bundle. */
 const SERVER_AUTH: Record<string, string> =
-  typeof window === "undefined" && process.env.API_SHARED_SECRET
-    ? { "x-codexiq-token": process.env.API_SHARED_SECRET }
+  typeof window === "undefined" && process.env.API_SHARED_SECRET?.trim()
+    ? { "x-codexiq-token": process.env.API_SHARED_SECRET.trim() }
     : {};
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
