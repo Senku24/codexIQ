@@ -27,5 +27,6 @@ Turns a cloned repository into files, symbols, edges, routes and chunks stored i
 - Vector dimension must stay 1024.
 
 ## Last updated
+2026-12-21: `pipeline.ts` sets `Repo.expiresAt` (finish time plus `RETENTION_HOURS`) when a repo becomes ready.
 2026-12-19: initial map.
 2026-12-19: `pipeline.ts` calls `invalidateRepoCache` when an index job starts and when it ends (in `finally`).

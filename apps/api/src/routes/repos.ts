@@ -21,6 +21,8 @@ import {
   listChats,
   runChat,
 } from "../chat/rag.js";
+import { getConfig } from "../lib/config.js";
+import { finishImport, reserveAiCall, reserveImport, type AiDecision } from "../lib/quota.js";
 import { analyzeDeadCode } from "../analysis/deadcode.js";
 import { generateRepoDocs } from "../analysis/docs.js";
 
@@ -38,6 +40,43 @@ function route(
   };
 }
 const activeImports = new Set<string>();
+
+/** Repo row without the internal owner id. */
+function publicRepo<T extends { ownerId?: string | null }>(repo: T): Omit<T, "ownerId"> {
+  const { ownerId: _owner, ...rest } = repo;
+  return rest;
+}
+
+/** Counts one paid AI call for this user, or says why not. No call is counted when no AI key is set. */
+async function aiDecision(req: Request, wanted: boolean): Promise<AiDecision> {
+  if (!wanted || !chatConfigured()) return { allowed: true };
+  const config = getConfig();
+  return reserveAiCall(req.user!.subject, {
+    enabled: config.AI_ENABLED,
+    perUser: config.AI_CHATS_PER_USER_PER_DAY,
+    globalCap: config.AI_DAILY_CALL_CAP,
+  });
+}
+
+// Every route with :id first proves the repo belongs to the caller. A repo that exists but belongs
+// to someone else answers 404, exactly like a missing one, so ids cannot be probed.
+reposRouter.param("id", (req, res, next, id) => {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Sign in required" });
+    return;
+  }
+  prisma.repo
+    .findFirst({ where: { id, ownerId: user.id }, select: { id: true } })
+    .then((owned) => {
+      if (!owned) {
+        res.status(404).json({ error: "Repo not found" });
+        return;
+      }
+      next();
+    })
+    .catch(next);
+});
 const importSchema = z.object({
   url: z.string().min(3),
 });
@@ -50,7 +89,9 @@ reposRouter.post(
       const body = importSchema.parse(req.body);
       const parsed = parseGithubUrl(body.url);
 
-      const key = parsed.githubUrl.toLowerCase();
+      const user = req.user!;
+      const config = getConfig();
+      const key = `${user.id}|${parsed.githubUrl.toLowerCase()}`;
       if (activeImports.has(key) || activeImports.size >= 2) {
         res
           .status(429)
@@ -59,9 +100,25 @@ reposRouter.post(
       }
       activeImports.add(key);
       let started = false;
+      let eventId: string | undefined;
       try {
+        // One import per user per rolling day. Failed imports do not count.
+        const reserved = await reserveImport(user.subject, config.IMPORTS_PER_DAY);
+        if (!reserved.ok) {
+          const retryAt = reserved.quota.resetAt;
+          if (retryAt) res.set("Retry-After", String(Math.max(1, Math.ceil((retryAt.getTime() - Date.now()) / 1000))));
+          res.status(429).json({
+            error: "Daily import limit reached. You can import again later.",
+            code: "import_quota",
+            limit: reserved.quota.limit,
+            retryAt: retryAt?.toISOString() ?? null,
+          });
+          return;
+        }
+        eventId = reserved.eventId;
+
         const existing = await prisma.repo.findFirst({
-          where: { githubUrl: parsed.githubUrl },
+          where: { ownerId: user.id, githubUrl: parsed.githubUrl },
           orderBy: { createdAt: "desc" },
         });
 
@@ -72,6 +129,7 @@ reposRouter.post(
               githubUrl: parsed.githubUrl,
               name: parsed.name,
               status: "pending",
+              ownerId: user.id,
             },
           }));
 
@@ -84,6 +142,7 @@ reposRouter.post(
               fileCount: 0,
               indexedAt: null,
               commitSha: null,
+              expiresAt: null,
             },
           });
         }
@@ -96,7 +155,13 @@ reposRouter.post(
           },
         });
 
+        const importEventId = eventId;
         void runIndexJob(repo.id, job.id, parsed.cloneUrl)
+          .catch(console.error)
+          .then(async () => {
+            const done = await prisma.repo.findUnique({ where: { id: repo.id }, select: { status: true } });
+            await finishImport(importEventId, done?.status === "ready" ? "succeeded" : "failed");
+          })
           .catch(console.error)
           .finally(() => activeImports.delete(key));
         started = true;
@@ -104,9 +169,13 @@ reposRouter.post(
         const fresh = await prisma.repo.findUniqueOrThrow({
           where: { id: repo.id },
         });
-        res.status(201).json({ repo: fresh, job });
+        res.status(201).json({ repo: publicRepo(fresh), job });
       } finally {
-        if (!started) activeImports.delete(key);
+        if (!started) {
+          activeImports.delete(key);
+          // The import never began, so it must not use the quota.
+          if (eventId) await finishImport(eventId, "failed");
+        }
       }
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -123,8 +192,9 @@ reposRouter.post(
 // GET /repos
 reposRouter.get(
   "/",
-  route(async (_req, res) => {
+  route(async (req, res) => {
     const repos = await prisma.repo.findMany({
+      where: { ownerId: req.user!.id },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -135,6 +205,7 @@ reposRouter.get(
         fileCount: true,
         indexedAt: true,
         error: true,
+        expiresAt: true,
         createdAt: true,
       },
     });
@@ -170,7 +241,7 @@ reposRouter.get(
       res.status(404).json({ error: "Repo not found" });
       return;
     }
-    res.json({ repo });
+    res.json({ repo: publicRepo(repo) });
   }),
 );
 
@@ -649,7 +720,8 @@ reposRouter.post(
         res.status(409).json({ error: "Repository is not ready yet" });
         return;
       }
-      const docs = await generateRepoDocs(repoId, { polish: body.polish });
+      const ai = await aiDecision(req, body.polish === true);
+      const docs = await generateRepoDocs(repoId, { polish: body.polish, aiAllowed: ai.allowed });
       res.json(docs);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -729,7 +801,11 @@ reposRouter.post(
         return;
       }
 
-      const result = await runChat(repoId, body.message.trim(), body.chatId);
+      const ai = await aiDecision(req, true);
+      const result = await runChat(repoId, body.message.trim(), body.chatId, {
+        allowed: ai.allowed,
+        notice: ai.allowed ? undefined : ai.message,
+      });
       res.status(201).json({
         ...result,
         chatConfigured: chatConfigured(),

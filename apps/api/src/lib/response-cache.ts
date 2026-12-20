@@ -58,7 +58,8 @@ export function responseCache(req: Request, res: Response, next: NextFunction) {
   if (!match) return next();
 
   const repoId = match[1];
-  const key = `${repoId}|${generation(repoId)}|${req.originalUrl}`;
+  // The user is part of the key: a cache hit skips the router's ownership check.
+  const key = `${repoId}|${generation(repoId)}|${req.user?.id ?? "-"}|${req.originalUrl}`;
   const hit = entries.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) {
     // Refresh recency: move to the end of the insertion order.

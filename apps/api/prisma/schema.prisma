@@ -50,16 +50,67 @@ model Repo {
   commitSha     String?    @map("commit_sha")
   indexedAt     DateTime?  @map("indexed_at")
   error         String?
+  /// Owner. Null only for rows created before accounts existed; those are never served and are purged.
+  ownerId       String?    @map("owner_id")
+  /// When the automatic purge deletes this repository. Set when indexing finishes.
+  expiresAt     DateTime?  @map("expires_at")
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
 
+  owner    User?   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   jobs     Job[]
   files    File[]
   edges    Edge[]
   routes   Route[]
   chats    Chat[]
 
+  @@unique([ownerId, githubUrl])
+  @@index([ownerId])
+  @@index([expiresAt])
   @@map("repos")
+}
+
+/// A signed-in GitHub user. Created on first request after the web app proves the sign-in.
+model User {
+  id         String   @id @default(cuid())
+  githubId   String   @unique @map("github_id")
+  login      String
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  repos Repo[]
+
+  @@map("users")
+}
+
+enum ImportOutcome {
+  started
+  succeeded
+  failed
+}
+
+/// Quota ledger for imports. Keyed by a hash of the GitHub id, not a foreign key, so deleting a
+/// repository or an account never gives the quota back. Rows hold no repository data.
+model ImportEvent {
+  id        String        @id @default(cuid())
+  subject   String
+  outcome   ImportOutcome @default(started)
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@index([subject, createdAt])
+  @@map("import_events")
+}
+
+/// AI calls per user and UTC day (chat answers and doc polish). Same subject key as ImportEvent.
+model UsageDay {
+  id      String   @id @default(cuid())
+  subject String
+  day     DateTime @db.Date
+  calls   Int      @default(0)
+
+  @@unique([subject, day])
+  @@index([day])
+  @@map("usage_days")
 }
 
 model Job {

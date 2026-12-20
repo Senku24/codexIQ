@@ -15,8 +15,28 @@ export type Repo = {
   fileCount: number;
   indexedAt: string | null;
   error: string | null;
+  /** When the automatic purge deletes this repository. Null when retention is off or indexing has not finished. */
+  expiresAt?: string | null;
   createdAt: string;
 };
+
+export type Me = {
+  user: { login: string };
+  limits: { importsPerDay: number; retentionHours: number };
+  ai: { enabled: boolean; used: number; limit: number };
+  imports: { used: number; limit: number; resetAt: string | null };
+};
+
+/** An API error that keeps the status and body, so the UI can react to codes like `import_quota`. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly data: { code?: string; retryAt?: string | null } & Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
 
 export type Job = {
   id: string;
@@ -180,10 +200,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(
-      typeof data.error === "string"
-        ? data.error
-        : `Request failed (${res.status})`,
+    throw new ApiError(
+      typeof data.error === "string" ? data.error : `Request failed (${res.status})`,
+      res.status,
+      data,
     );
   }
   return data as T;
@@ -201,8 +221,11 @@ export function warmRepo(id: string) {
 }
 
 export const api = {
-  listRepos: () => request<{ repos: Repo[] }>("/repos"),
-  getRepo: (id: string) => request<{ repo: Repo }>(`/repos/${id}`),
+  // Server components pass identityHeaders() from lib/viewer.ts; browser calls go through the /api proxy.
+  listRepos: (headers?: Record<string, string>) => request<{ repos: Repo[] }>("/repos", { headers }),
+  getRepo: (id: string, headers?: Record<string, string>) => request<{ repo: Repo }>(`/repos/${id}`, { headers }),
+  getMe: (headers?: Record<string, string>) => request<Me>("/me", { headers }),
+  deleteMe: () => request<{ ok: true }>("/me", { method: "DELETE" }),
   getJob: (id: string) => request<{ job: Job }>(`/repos/${id}/job`),
   getOverview: (id: string) =>
     request<{ overview: Overview }>(`/repos/${id}/overview`),

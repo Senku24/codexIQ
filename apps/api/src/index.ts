@@ -6,7 +6,10 @@ import { prisma } from "./lib/prisma.js";
 import { loadConfig } from "./lib/config.js";
 import { rateLimit } from "./lib/rate-limit.js";
 import { requireApiToken } from "./lib/auth.js";
+import { parseBlockedLogins, requireUser } from "./lib/identity.js";
 import { reposRouter } from "./routes/repos.js";
+import { meRouter } from "./routes/me.js";
+import { internalRouter } from "./routes/internal.js";
 import { activeIndexJobs } from "./indexer/pipeline.js";
 import { responseCache } from "./lib/response-cache.js";
 import { getEmbeddingProvider } from "./lib/embeddings.js";
@@ -41,6 +44,11 @@ app.use((req, res, next) => {
 });
 // Probes (/health, /readyz) stay open. Everything else needs the shared secret when one is set.
 app.use(requireApiToken(config.API_SHARED_SECRET));
+// Then identify the caller from the headers the web app forwards (one local user when no secret is set).
+app.use(requireUser({ secret: config.API_SHARED_SECRET, blockedLogins: parseBlockedLogins(config.BLOCKED_GITHUB_LOGINS) }));
+if (!config.API_SHARED_SECRET) {
+  console.warn("API_SHARED_SECRET is not set: every request is treated as one local user. Set it in production.");
+}
 app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.headers.origin && req.headers.origin !== origin) {
@@ -104,6 +112,8 @@ app.get("/readyz", async (_req, res) => {
 
 app.use(responseCache);
 app.use("/repos", reposRouter);
+app.use("/me", meRouter);
+app.use("/internal", internalRouter);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
@@ -139,11 +149,13 @@ await prisma.$transaction([
     where: { status: { in: ["pending", "indexing"] } },
     data: { status: "failed", error: interrupted },
   }),
+  // An import that never finished must not use up the daily quota.
+  prisma.importEvent.updateMany({ where: { outcome: "started" }, data: { outcome: "failed" } }),
 ]);
 
 const server = app.listen(config.PORT, config.API_HOST, () => {
   console.log(`CodexIQ API listening on ${config.API_HOST}:${config.PORT}`);
-  startPurgeTimer(config.REPO_TTL_HOURS);
+  startPurgeTimer();
 });
 
 let stopping = false;

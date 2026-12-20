@@ -82,3 +82,122 @@ test("config: shared secret is trimmed (a pasted trailing newline must not break
   const cfg = loadConfig({ DATABASE_URL: "postgresql://x", API_SHARED_SECRET: "0123456789abcdef\n" });
   assert.equal(cfg.API_SHARED_SECRET, "0123456789abcdef");
 });
+
+import { evaluateImportQuota, subjectOf } from "../apps/api/src/lib/quota.ts";
+import { expiryFrom, timeLeft } from "../apps/api/src/lib/purge.ts";
+import { parseBlockedLogins } from "../apps/api/src/lib/identity.ts";
+
+const H = 3_600_000;
+
+test("quota: one import per rolling 24 hours, and the reset time is exact", () => {
+  const now = new Date("2026-12-21T12:00:00Z");
+  const free = evaluateImportQuota([], 1, now);
+  assert.equal(free.allowed, true);
+  assert.equal(free.resetAt, null);
+
+  const tenHoursAgo = new Date(now.getTime() - 10 * H);
+  const blocked = evaluateImportQuota([tenHoursAgo], 1, now);
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.used, 1);
+  assert.equal(blocked.resetAt?.toISOString(), new Date(tenHoursAgo.getTime() + 24 * H).toISOString());
+
+  // The window rolls: an import 25 hours ago no longer counts.
+  assert.equal(evaluateImportQuota([new Date(now.getTime() - 25 * H)], 1, now).allowed, true);
+});
+
+test("quota: with a limit of 2 the oldest import in the window sets the reset time", () => {
+  const now = new Date("2026-12-21T12:00:00Z");
+  const a = new Date(now.getTime() - 20 * H);
+  const b = new Date(now.getTime() - 5 * H);
+  const q = evaluateImportQuota([b, a], 2, now);
+  assert.equal(q.allowed, false);
+  assert.equal(q.resetAt?.toISOString(), new Date(a.getTime() + 24 * H).toISOString());
+  assert.equal(evaluateImportQuota([b], 2, now).allowed, true);
+});
+
+test("quota: the subject key is stable and does not contain the GitHub id", () => {
+  assert.equal(subjectOf("12345"), subjectOf("12345"));
+  assert.notEqual(subjectOf("12345"), subjectOf("12346"));
+  assert.doesNotMatch(subjectOf("12345"), /12345/);
+});
+
+test("retention: expiry is set from the finish time and 0 hours keeps data", () => {
+  const t = new Date("2026-12-21T00:00:00Z");
+  assert.equal(expiryFrom(t, 24)?.toISOString(), "2026-12-22T00:00:00.000Z");
+  assert.equal(expiryFrom(t, 0), null);
+  assert.deepEqual(timeLeft(new Date("2026-12-21T17:40:30Z"), t), { hours: 17, minutes: 40 });
+  assert.deepEqual(timeLeft(new Date("2026-12-20T00:00:00Z"), t), { hours: 0, minutes: 0 });
+  assert.equal(timeLeft(null), null);
+});
+
+test("config: v3 defaults (24 h retention, one import per day) and blocked logins parse", () => {
+  const cfg = loadConfig({ DATABASE_URL: "postgresql://x" });
+  assert.equal(cfg.RETENTION_HOURS, 24);
+  assert.equal(cfg.IMPORTS_PER_DAY, 1);
+  assert.deepEqual([...parseBlockedLogins(" Evil, spam-bot ,,")], ["evil", "spam-bot"]);
+});
+
+import { evaluateAiCaps, utcDay } from "../apps/api/src/lib/quota.ts";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+test("ai caps: switch, per-user share and global ceiling apply in that order", () => {
+  const base = { enabled: true, perUser: 15, globalCap: 200, userCalls: 0, globalCalls: 0 };
+  assert.equal(evaluateAiCaps(base).allowed, true);
+  assert.deepEqual(evaluateAiCaps({ ...base, enabled: false }), {
+    allowed: false,
+    reason: "disabled",
+    message: "AI answers are switched off on this server.",
+  });
+  const user = evaluateAiCaps({ ...base, userCalls: 15 });
+  assert.equal(user.allowed, false);
+  assert.equal(!user.allowed && user.reason, "user");
+  assert.equal(evaluateAiCaps({ ...base, userCalls: 14 }).allowed, true);
+  const global = evaluateAiCaps({ ...base, globalCalls: 200 });
+  assert.equal(!global.allowed && global.reason, "global");
+  // With a share of 0 nobody gets AI, whatever the global count is.
+  assert.equal(evaluateAiCaps({ ...base, perUser: 0 }).allowed, false);
+});
+
+test("ai caps: usage is counted per UTC day", () => {
+  assert.equal(utcDay(new Date("2026-12-21T23:59:59Z")).toISOString(), "2026-12-21T00:00:00.000Z");
+  assert.equal(utcDay(new Date("2026-12-22T00:00:01Z")).toISOString(), "2026-12-22T00:00:00.000Z");
+});
+
+test("secrets: the web app never reads an AI provider key", () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(ts|tsx)$/.test(name)) files.push(p);
+    }
+  };
+  walk(new URL("../apps/web/src", import.meta.url).pathname);
+  assert.ok(files.length > 10);
+  for (const f of files) {
+    assert.doesNotMatch(readFileSync(f, "utf8"), /OPENAI_|ANTHROPIC_|VOYAGE_/, `${f} must not touch AI provider keys`);
+  }
+});
+
+import { authConfigured, isPublicPath, safeCallback } from "../apps/web/src/lib/auth-env.ts";
+
+test("web gate: only the landing page, login, privacy, SEO files, auth and cron are public", () => {
+  for (const p of ["/", "/login", "/privacy", "/robots.txt", "/sitemap.xml", "/api/auth/callback/github", "/api/cron/purge"]) {
+    assert.equal(isPublicPath(p), true, p);
+  }
+  for (const p of ["/repos/abc", "/api/repos", "/api/me", "/api/internal/purge", "/api/authx", "/loginx", "/api"]) {
+    assert.equal(isPublicPath(p), false, p);
+  }
+});
+
+test("web gate: sign-in needs all three variables, and callbacks stay on the site", () => {
+  assert.equal(authConfigured({}), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b" }), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b", AUTH_GITHUB_SECRET: " " }), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b", AUTH_GITHUB_SECRET: "c" }), true);
+  assert.equal(safeCallback("/repos/1?x=2"), "/repos/1?x=2");
+  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "", undefined]) {
+    assert.equal(safeCallback(bad), "/", String(bad));
+  }
+});

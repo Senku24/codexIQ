@@ -68,14 +68,18 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `VOYAGE_API_KEY`, `VOYAGE_EMBEDDING_MODEL` | Voyage embeddings (alternative) |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Anthropic chat (alternative) |
 | `TRUST_PROXY` | Proxy hops trusted for client IP (default 1) |
-| `REPO_TTL_HOURS` | Auto-delete finished repos after N hours (default 0 = keep) |
+| `RETENTION_HOURS` | Hours a repo is kept after indexing finishes, then auto-deleted (default 24, 0 = keep) |
+| `IMPORTS_PER_DAY` | Imports one user may start per rolling 24 h (default 1; failed imports do not count) |
+| `AI_ENABLED`, `AI_CHATS_PER_USER_PER_DAY`, `AI_DAILY_CALL_CAP` | Paid AI limits: master switch (default true), calls per user per UTC day (15), calls across all users per UTC day (200). Over a limit the answer is search results only |
+| `BLOCKED_GITHUB_LOGINS` | Comma-separated GitHub logins the API refuses (optional kill switch) |
 | `RATE_LIMIT_PER_MINUTE` | Per-IP limit on import, chat and doc generation (default 20) |
 | `SHUTDOWN_TIMEOUT_MS` | Forced exit after SIGTERM (default 10000) |
 | `API_HOST` | API bind address (default 127.0.0.1; the Docker image sets 0.0.0.0) |
 | `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL` | Web to API URLs (`apps/web/.env.local`) |
 | `NEXT_PUBLIC_SITE_URL` | Public site URL for SEO files (read at web build time). On Vercel it falls back to `VERCEL_PROJECT_PRODUCTION_URL` |
 | `API_SHARED_SECRET` | API and web. When set (16+ chars) the API requires it in `x-codexiq-token` except on `/health` and `/readyz`; the web proxy and server rendering send it |
-| `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | Web. HTTP basic auth for the whole site. On Vercel the site returns 503 until both are set |
+| `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | Web. GitHub sign-in (Auth.js). All three required; on Vercel the site returns 503 until they are set. Unset locally = no sign-in |
+| `CRON_SECRET` | Web. Bearer token Vercel Cron sends to `/api/cron/purge` |
 
 ## 6a. Design
 

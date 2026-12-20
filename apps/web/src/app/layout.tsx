@@ -3,6 +3,9 @@ import Link from "next/link";
 import "./globals.css";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
 import { BrandMark } from "@/components/brand-mark";
+import { UserMenu } from "@/components/user-menu";
+import { getViewer } from "@/lib/viewer";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
@@ -36,7 +39,8 @@ const NAV = [
   ["FAQ", "/#faq"],
 ] as const;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const viewer = await getViewer();
   return (
     <html lang="en">
       <body>
@@ -62,9 +66,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 </Link>
               ))}
             </nav>
-            <Link href="/#import" className="btn btn-primary h-9 px-4">
-              Import a repo
-            </Link>
+            <div className="flex items-center gap-3">
+              {viewer?.mode === "user" && <UserMenu login={viewer.login} />}
+              {viewer ? (
+                <Link href="/#import" className="btn btn-primary h-9 px-4">
+                  Import a repo
+                </Link>
+              ) : (
+                <Link href="/login" className="btn btn-primary h-9 px-4">
+                  Sign in with GitHub
+                </Link>
+              )}
+            </div>
           </div>
         </header>
         <main id="main" className="mx-auto w-full max-w-[96rem] flex-1 px-4 py-8 sm:px-8 sm:py-10">
@@ -80,11 +93,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               </span>
             </div>
             <p className="max-w-xl text-xs leading-relaxed text-faint">
-              Public GitHub repositories only. Clones are read-only and removed after indexing. Code
-              is sent to an AI provider only when that feature is enabled on the server.
+              Public GitHub repositories only. Imported code is stored for 24 hours, then deleted
+              automatically, and you can delete it sooner. Code is sent to an AI provider only when
+              that feature is enabled on the server.{" "}
+              <Link href="/privacy" className="underline">
+                What is stored
+              </Link>
             </p>
           </div>
         </footer>
+        <Analytics />
       </body>
     </html>
   );

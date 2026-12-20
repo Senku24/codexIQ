@@ -18,6 +18,7 @@ import { DocsPanel } from "./docs-panel";
 import { FileTree } from "./file-tree";
 import { CodeViewer } from "./code-viewer";
 import { DeleteRepoButton } from "./delete-repo-button";
+import { ExpiryNotice } from "./expiry-notice";
 import { LandingHeroGraph } from "./landing-hero-graph";
 import { ActionDock, type OverlayId } from "./action-dock";
 import { FloatingWindow } from "./floating-window";
@@ -231,6 +232,8 @@ export function RepoBrowser({ repo }: { repo: Repo }) {
           <DeleteRepoButton repoId={repo.id} disabled={busy} />
         </div>
       </header>
+
+      <ExpiryNotice expiresAt={repo.expiresAt} />
 
       <div className={busy ? "grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]" : undefined}>
         <div className="space-y-6">

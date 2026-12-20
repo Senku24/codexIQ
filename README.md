@@ -96,4 +96,4 @@ codexiq/
 
 ## Deploy on Vercel and Render
 
-The web app (`apps/web`) deploys to Vercel and the API (`Dockerfile.api`, `render.yaml`) to Render, with Neon for Postgres. The site is behind basic auth and the API behind a shared secret. Steps are in the Vercel and Render section of [docs/DEPLOY.md](docs/DEPLOY.md).
+The web app (`apps/web`) deploys to Vercel and the API (`Dockerfile.api`, `render.yaml`) to Render, with Neon for Postgres. Users sign in with GitHub, each user sees only their own repositories (one import per day, deleted automatically 24 hours after indexing), AI answers are capped per user and per day, and the API sits behind a shared secret. Steps are in the Vercel and Render section of [docs/DEPLOY.md](docs/DEPLOY.md).

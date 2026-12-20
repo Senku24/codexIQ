@@ -1,6 +1,6 @@
 # CodexIQ v3 plan: accounts, quotas, retention, AI-key protection
 
-Status: planned, not started (approved 2026-12-21).
+Status: implemented on branch `v3` (2026-12-21). Deviations: one `calls` counter covers chats and polish; the web app keeps no basic auth; `RETENTION_HOURS` replaces `REPO_TTL_HOURS`; `ImportEvent` and `UsageDay` are keyed by a hash of the GitHub id with no foreign key.
 
 ## Context
 
@@ -80,9 +80,9 @@ Browser ─▶ Vercel: Auth.js (GitHub login, signed cookie) ─▶ /api proxy
 
 ## Rollout and manual steps (you)
 
-1. **GitHub OAuth app** (free): GitHub, Settings, Developer settings, OAuth Apps, New. Homepage `https://codexiq-beta.vercel.app`; callback `https://codexiq-beta.vercel.app/api/auth/callback/github`. Give me the Client ID in chat; put the **Client Secret** into Vercel yourself as `AUTH_GITHUB_SECRET`.
-2. **Vercel env** (I set non-secrets, you set secrets): `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` (I generate and set without printing), `AUTH_TRUST_HOST=true`, `CRON_SECRET`.
-3. **Render env**: `RETENTION_HOURS=24`, `AI_*` caps; remove the `REPO_TTL_HOURS=0` override.
+1. **GitHub OAuth app** (free): GitHub, Settings, Developer settings, OAuth Apps, New. Homepage `https://codexiq.paulnixon.in`; add two callback URLs (GitHub allows up to 10): `https://codexiq.paulnixon.in/api/auth/callback/github` and `https://codexiq-beta.vercel.app/api/auth/callback/github` (the old Vercel address stays live and Auth.js builds the callback from the host the user visited). Give me the Client ID in chat; put the **Client Secret** into Vercel yourself as `AUTH_GITHUB_SECRET`.
+2. **Vercel env** (I set non-secrets, you set secrets): `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`, `AUTH_SECRET` (I generate and set without printing), `AUTH_TRUST_HOST=true`, `CRON_SECRET`, and `NEXT_PUBLIC_SITE_URL=https://codexiq.paulnixon.in` (build-time; sets the canonical URL, sitemap and share image).
+3. **Render env**: `WEB_ORIGIN=https://codexiq.paulnixon.in` (already changed), `RETENTION_HOURS=24`, `AI_*` caps; remove the `REPO_TTL_HOURS=0` override.
 4. **OpenAI**: dedicated project key and budget as above, then `OPENAI_API_KEY` + `OPENAI_CHAT_MODEL` in Render (you).
 5. Deploy order: merge to `main`, Render deploy (migration runs on boot, additive), Vercel deploy, then sign in with GitHub and run the checks below. Rollback: redeploy the previous builds; the migration is additive so v2 keeps working.
 
