@@ -20,6 +20,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-1}
       RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-20}
       REPO_TTL_HOURS: ${REPO_TTL_HOURS:-0}
+      API_SHARED_SECRET: ${API_SHARED_SECRET:-}
     mem_limit: 3g
     tmpfs:
       - /tmp:size=768m,mode=1777
@@ -35,6 +36,8 @@ services:
       args:
         SITE_URL: https://${DOMAIN:?Set the hostname}
     restart: unless-stopped
+    environment:
+      API_SHARED_SECRET: ${API_SHARED_SECRET:-}
     depends_on:
       api:
         condition: service_healthy

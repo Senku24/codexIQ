@@ -20,6 +20,7 @@ Next.js App Router: shell, public pages, SEO and AEO files, error pages.
 | `apple-icon.tsx` | `AppleIcon` | 180×180 PNG for iOS home screen, via `next/og`. |
 | `manifest.ts` | `manifest()` | Web app manifest (name, colours, icons). |
 | `llms.txt/route.ts` | `GET` | Plain-text summary for AI assistants. See `llms.txt/CONTEXT.md`. |
+| `api/[...path]/route.ts` | `GET`, `POST`, `DELETE`, `dynamic`, `maxDuration` | Proxy to the API. See `api/CONTEXT.md`. |
 | `repos/[id]/` | see its CONTEXT.md | Repository workspace. |
 | `repos/` | see its CONTEXT.md | Folder only. |
 
@@ -34,6 +35,7 @@ Next.js routing. Crawlers read `robots.ts`, `sitemap.ts`, `opengraph-image.tsx` 
 - Workspace pages carry `robots: noindex`. Do not remove that.
 
 ## Last updated
+2026-12-20: added the `api/` proxy route.
 2026-12-19: redesign. Added SEO and AEO files, error pages, and JSON-LD on the home page.
 2026-12-19: ui-sdk layering in `globals.css`, colour utilities mapped to tokens, and `.chip` and segmented-control styles added.
 2026-12-19: added the app icon (`icon.svg`), `apple-icon.tsx` and `manifest.ts`. The mark replaces the text "C" in the header and OG image.

@@ -1,0 +1,38 @@
+# Render Blueprint: the CodexIQ API. The web app deploys on Vercel (see docs/DEPLOY.md).
+# Run one instance only: jobs and the rate limiter live in memory.
+services:
+  - type: web
+    name: codexiq-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.api
+    dockerContext: .
+    plan: starter # Use standard (2 GB) if large imports run out of memory. Do not use free: it sleeps and kills jobs.
+    region: oregon
+    healthCheckPath: /readyz
+    autoDeploy: true
+    numInstances: 1
+    envVars:
+      - key: DATABASE_URL # Neon pooled URL, ?sslmode=require&pgbouncer=true
+        sync: false
+      - key: DIRECT_URL # Neon direct URL (no -pooler), ?sslmode=require
+        sync: false
+      - key: API_SHARED_SECRET # Same value as API_SHARED_SECRET on Vercel
+        generateValue: true
+      - key: WEB_ORIGIN # Public Vercel URL, no trailing slash
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "20"
+      - key: REPO_TTL_HOURS
+        value: "0"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_CHAT_MODEL
+        sync: false
+      - key: OPENAI_EMBEDDING_MODEL
+        value: text-embedding-3-small
+      - key: EMBEDDING_PROVIDER
+        sync: false
+      - key: LLM_PROVIDER
+        sync: false
