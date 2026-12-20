@@ -21,7 +21,7 @@ async function proxy(req: NextRequest, ctx: Ctx): Promise<Response> {
   const headers = new Headers({ accept: "application/json" });
   const type = req.headers.get("content-type");
   if (type) headers.set("content-type", type);
-  const secret = process.env.API_SHARED_SECRET;
+  const secret = process.env.API_SHARED_SECRET?.trim();
   if (secret) headers.set("x-codexiq-token", secret);
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD" && req.method !== "DELETE";

@@ -77,3 +77,8 @@ test("config: shared secret must be at least 16 characters", () => {
   const cfg = loadConfig({ DATABASE_URL: "postgresql://x", API_SHARED_SECRET: "0123456789abcdef" });
   assert.equal(cfg.API_SHARED_SECRET, "0123456789abcdef");
 });
+
+test("config: shared secret is trimmed (a pasted trailing newline must not break the gate)", () => {
+  const cfg = loadConfig({ DATABASE_URL: "postgresql://x", API_SHARED_SECRET: "0123456789abcdef\n" });
+  assert.equal(cfg.API_SHARED_SECRET, "0123456789abcdef");
+});
