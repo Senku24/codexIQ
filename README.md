@@ -93,3 +93,7 @@ codexiq/
 ├── docs/MVP-SCOPE.md
 └── README.md
 ```
+
+## Deploy on Vercel and Render
+
+The web app (`apps/web`) deploys to Vercel and the API (`Dockerfile.api`, `render.yaml`) to Render, with Neon for Postgres. The site is behind basic auth and the API behind a shared secret. Steps are in the Vercel and Render section of [docs/DEPLOY.md](docs/DEPLOY.md).

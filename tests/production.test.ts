@@ -34,3 +34,46 @@ test("rate limiter: allows up to the limit per window, then blocks until the win
   now = 1000;
   assert.equal(limiter.check("ip").allowed, true, "window reset");
 });
+
+test("auth: token gate is off without a secret, closed with one, probes stay open", async () => {
+  const { requireApiToken, tokenMatches } = await import("../apps/api/src/lib/auth.ts");
+  assert.equal(tokenMatches("abc", "abc"), true);
+  assert.equal(tokenMatches("abd", "abc"), false);
+  assert.equal(tokenMatches(undefined, "abc"), false);
+
+  function run(secret: string | undefined, path: string, token?: string) {
+    let status = 200;
+    let passed = false;
+    const req = { path, headers: token ? { "x-codexiq-token": token } : {} } as never;
+    const res = {
+      status(code: number) {
+        status = code;
+        return this;
+      },
+      json() {
+        return this;
+      },
+    } as never;
+    requireApiToken(secret)(req, res, () => {
+      passed = true;
+    });
+    return { status, passed };
+  }
+
+  const secret = "0123456789abcdef-secret";
+  assert.equal(run(undefined, "/repos").passed, true, "no secret configured");
+  assert.deepEqual(run(secret, "/repos"), { status: 401, passed: false });
+  assert.deepEqual(run(secret, "/repos", "wrong-token-value-here"), { status: 401, passed: false });
+  assert.equal(run(secret, "/repos", secret).passed, true);
+  assert.equal(run(secret, "/health").passed, true);
+  assert.equal(run(secret, "/readyz").passed, true);
+});
+
+test("config: shared secret must be at least 16 characters", () => {
+  assert.throws(
+    () => loadConfig({ DATABASE_URL: "postgresql://x", API_SHARED_SECRET: "short" }),
+    /API_SHARED_SECRET must be at least 16 characters/,
+  );
+  const cfg = loadConfig({ DATABASE_URL: "postgresql://x", API_SHARED_SECRET: "0123456789abcdef" });
+  assert.equal(cfg.API_SHARED_SECRET, "0123456789abcdef");
+});

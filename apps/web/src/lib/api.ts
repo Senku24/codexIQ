@@ -162,11 +162,18 @@ export type ChatResponse = {
   chatConfigured: boolean;
 };
 
+/** Server-side calls to a hosted API carry the shared secret. It never reaches the browser bundle. */
+const SERVER_AUTH: Record<string, string> =
+  typeof window === "undefined" && process.env.API_SHARED_SECRET
+    ? { "x-codexiq-token": process.env.API_SHARED_SECRET }
+    : {};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...SERVER_AUTH,
       ...(init?.headers ?? {}),
     },
     cache: "no-store",

@@ -5,6 +5,7 @@ import { startPurgeTimer } from "./lib/purge.js";
 import { prisma } from "./lib/prisma.js";
 import { loadConfig } from "./lib/config.js";
 import { rateLimit } from "./lib/rate-limit.js";
+import { requireApiToken } from "./lib/auth.js";
 import { reposRouter } from "./routes/repos.js";
 import { activeIndexJobs } from "./indexer/pipeline.js";
 import { responseCache } from "./lib/response-cache.js";
@@ -38,6 +39,8 @@ app.use((req, res, next) => {
   });
   next();
 });
+// Probes (/health, /readyz) stay open. Everything else needs the shared secret when one is set.
+app.use(requireApiToken(config.API_SHARED_SECRET));
 app.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.headers.origin && req.headers.origin !== origin) {

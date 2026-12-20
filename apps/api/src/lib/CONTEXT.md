@@ -15,6 +15,7 @@ Shared API helpers: database client, provider selection, GitHub access, config, 
 | `github.ts` | `parseGithubUrl(input)` | Accepts public GitHub repository URLs only. |
 | `config.ts` | `loadConfig(env)`, type `Config` | Zod-validated runtime config. Empty strings count as unset. Errors name variables, never values. Called once at startup. |
 | `response-cache.ts` | `responseCache` (middleware), `invalidateRepoCache(repoId)` | In-memory cache for read-only repo GETs. Keyed by repo generation, so re-indexing invalidates old entries. 10 min TTL, 300 entries, 32 MB total, 2 MB per response (larger ones are served, not stored). Least recently used eviction. 200 responses only. Memory only, per process. |
+| `auth.ts` | `requireApiToken(secret)`, `tokenMatches(supplied, expected)`, `TOKEN_HEADER` | Shared-secret gate. Header `x-codexiq-token`, constant-time compare (SHA-256 then `timingSafeEqual`). Off when the secret is unset. `/health` and `/readyz` are always open. |
 | `rate-limit.ts` | `createRateLimiter(opts)`, `rateLimit(opts)` | Fixed-window per-IP limiter (memory only). Returns 429 with `Retry-After`. |
 
 ## Depends on
@@ -28,6 +29,7 @@ Shared API helpers: database client, provider selection, GitHub access, config, 
 - Rate limits are per instance. Multiple API instances need a shared store first.
 
 ## Last updated
+2026-12-20: added `auth.ts` and `API_SHARED_SECRET` (optional, 16+ chars) in `config.ts`.
 2026-12-19: added `config.ts` and `rate-limit.ts` for production readiness.
 2026-12-19: added `response-cache.ts`.
 2026-12-20: embeddings are opt-in.

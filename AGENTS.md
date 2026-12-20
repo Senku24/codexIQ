@@ -73,7 +73,9 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `SHUTDOWN_TIMEOUT_MS` | Forced exit after SIGTERM (default 10000) |
 | `API_HOST` | API bind address (default 127.0.0.1; the Docker image sets 0.0.0.0) |
 | `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL` | Web to API URLs (`apps/web/.env.local`) |
-| `NEXT_PUBLIC_SITE_URL` | Public site URL for SEO files (read at web build time) |
+| `NEXT_PUBLIC_SITE_URL` | Public site URL for SEO files (read at web build time). On Vercel it falls back to `VERCEL_PROJECT_PRODUCTION_URL` |
+| `API_SHARED_SECRET` | API and web. When set (16+ chars) the API requires it in `x-codexiq-token` except on `/health` and `/readyz`; the web proxy and server rendering send it |
+| `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | Web. HTTP basic auth for the whole site. On Vercel the site returns 503 until both are set |
 
 ## 6a. Design
 
@@ -96,4 +98,4 @@ No project-specific skills are defined yet. Add one here as a block with: name, 
 - `README.md`: product summary, stack, API table.
 - `docs/MVP-SCOPE.md`: scope cuts, milestones, platform roadmap.
 - `docs/ASSESSMENT.md`: engineering review and release priorities (P0 to P2).
-- `docs/DEPLOY.md`: local and one-host preview runbook.
+- `docs/DEPLOY.md`: local, one-host and Vercel plus Render runbook.
