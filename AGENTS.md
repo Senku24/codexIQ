@@ -68,7 +68,9 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `VOYAGE_API_KEY`, `VOYAGE_EMBEDDING_MODEL` | Voyage embeddings (alternative) |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Anthropic chat (alternative) |
 | `TRUST_PROXY` | Proxy hops trusted for client IP (default 1) |
-| `REPO_TTL_HOURS` | Auto-delete finished repos after N hours (default 0 = keep) |
+| `RETENTION_HOURS` | Hours a repo is kept after indexing finishes, then auto-deleted (default 24, 0 = keep) |
+| `IMPORTS_PER_DAY` | Imports one user may start per rolling 24 h (default 1; failed imports do not count) |
+| `BLOCKED_GITHUB_LOGINS` | Comma-separated GitHub logins the API refuses (optional kill switch) |
 | `RATE_LIMIT_PER_MINUTE` | Per-IP limit on import, chat and doc generation (default 20) |
 | `SHUTDOWN_TIMEOUT_MS` | Forced exit after SIGTERM (default 10000) |
 | `API_HOST` | API bind address (default 127.0.0.1; the Docker image sets 0.0.0.0) |

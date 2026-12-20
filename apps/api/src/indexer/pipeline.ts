@@ -1,3 +1,5 @@
+import { getConfig } from "../lib/config.js";
+import { expiryFrom } from "../lib/purge.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { simpleGit } from "simple-git";
@@ -245,6 +247,8 @@ async function runIndexJobInner(
           defaultBranch,
           commitSha,
           indexedAt: new Date(),
+          // Fixed when indexing finishes and never extended by later updates.
+          expiresAt: expiryFrom(new Date(), getConfig().RETENTION_HOURS),
           error: null,
         },
       }),

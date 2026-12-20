@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from "express";
 export const TOKEN_HEADER = "x-codexiq-token";
 
 /** Paths reachable without the token: liveness and readiness probes only. */
-const OPEN_PATHS = new Set(["/health", "/readyz"]);
+export const OPEN_PATHS = new Set(["/health", "/readyz"]);
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value).digest();

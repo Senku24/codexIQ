@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 type Bucket = { count: number; resetAt: number };
 
 /**
- * Fixed-window counter per key. Memory only, so it resets on restart and is per instance.
+ * Fixed-window counter per key (the signed-in user, else the client IP). Memory only, so it resets on restart and is per instance.
  * Good enough for one API instance; use a shared store before running several.
  */
 export function createRateLimiter(opts: {
@@ -45,7 +45,7 @@ export function createRateLimiter(opts: {
 export function rateLimit(opts: { limit: number; windowMs: number; now?: () => number }) {
   const limiter = createRateLimiter(opts);
   return (req: Request, res: Response, next: NextFunction) => {
-    const result = limiter.check(req.ip ?? "unknown");
+    const result = limiter.check(req.user?.id ?? req.ip ?? "unknown");
     res.set("RateLimit-Limit", String(opts.limit));
     res.set("RateLimit-Remaining", String(result.remaining));
     if (!result.allowed) {

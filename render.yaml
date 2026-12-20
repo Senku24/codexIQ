@@ -24,8 +24,10 @@ services:
         value: "1"
       - key: RATE_LIMIT_PER_MINUTE
         value: "20"
-      - key: REPO_TTL_HOURS
-        value: "0"
+      - key: RETENTION_HOURS
+        value: "24"
+      - key: IMPORTS_PER_DAY
+        value: "1"
       - key: OPENAI_API_KEY
         sync: false
       - key: OPENAI_CHAT_MODEL
