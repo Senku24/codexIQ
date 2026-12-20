@@ -15,6 +15,7 @@ Every UI widget. The workspace (`repo-browser.tsx`) switches between panels. Vis
 | `landing-steps.tsx` | `LandingSteps()` | Client. ui-sdk `Tabs` for the four import steps (Clone, Parse, Index, Explore). |
 | `landing-faq.tsx` | `LandingFaq({items})` | Client. ui-sdk `Accordion`. `page.tsx` passes the same array to the FAQPage JSON-LD. |
 | `expiry-notice.tsx` | `ExpiryNotice({expiresAt})` | Client banner on the repo page: "deleted automatically in 17 h 40 m" (updates every 30 s). |
+| `sign-in-button.tsx` | `SignInButton({children, className?, redirectTo?})` | Server component. A form with a server action that calls `signIn("github")`, so one click goes straight to GitHub. Used by the header and the landing hero. Sign-in not configured: renders a link to `/login` instead. |
 | `user-menu.tsx` | `UserMenu({login})` | Server component. Header menu (`<details>`): avatar, sign out, `DeleteAccountButton`. |
 | `delete-account-button.tsx` | `DeleteAccountButton()` | Client two-step "Delete all my data" (`DELETE /me`, then sign out). |
 | `import-form.tsx` | `ImportForm({quota?, retentionHours?})` | Client hero pill form (`.hero-field`). Example chips fill the URL. Calls `api.importRepo(url)`, then routes to `/repos/:id`. Shows API errors inline. |
@@ -50,6 +51,7 @@ Every UI widget. The workspace (`repo-browser.tsx`) switches between panels. Vis
 - Copy that names env vars must match `.env.example`.
 
 ## Last updated
+2026-12-21: added `sign-in-button.tsx` (direct GitHub redirect, no intermediate page).
 2026-12-21: v3. Added `expiry-notice`, `user-menu`, `delete-account-button`; `ImportForm` shows quota and retention.
 2026-12-19: rewrite. Removed `repo-overview.tsx` (replaced by `architecture-map.tsx`). Added the visualisation views and `ui/`.
 2026-12-19: ui-sdk setup. Added `@ui-sdk/react` and `@ui-sdk/core`. The dock uses ui-sdk `Menu`. The dependency graph and flow view use ui-sdk controls. Replaced `side-overlay.tsx` with `floating-window.tsx` (draggable and resizable, one active at a time). Rebuilt the dependency graph so one node per group expands in place, which fixes overlapping cards.

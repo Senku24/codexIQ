@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { SignInButton } from "@/components/sign-in-button";
 import "./globals.css";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
 import { BrandMark } from "@/components/brand-mark";
@@ -73,9 +74,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   Import a repo
                 </Link>
               ) : (
-                <Link href="/login" className="btn btn-primary h-9 px-4">
-                  Sign in with GitHub
-                </Link>
+                <SignInButton className="btn btn-primary h-9 px-4">Sign in with GitHub</SignInButton>
               )}
             </div>
           </div>
