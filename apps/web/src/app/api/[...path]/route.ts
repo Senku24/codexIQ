@@ -1,9 +1,11 @@
 import type { NextRequest } from "next/server";
+import { auth } from "@/auth";
+import { authConfigured } from "@/lib/auth-env";
 
 /**
  * Same-origin proxy to the CodexIQ API. The browser only ever calls /api/*; this handler
  * forwards to INTERNAL_API_URL with the shared secret, so the API host needs no CORS
- * and is never contacted from a browser. Basic auth (middleware.ts) runs before this.
+ * and is never contacted from a browser. The sign-in gate (middleware.ts) runs before this, and the session is checked again here.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,6 +25,17 @@ async function proxy(req: NextRequest, ctx: Ctx): Promise<Response> {
   if (type) headers.set("content-type", type);
   const secret = process.env.API_SHARED_SECRET?.trim();
   if (secret) headers.set("x-codexiq-token", secret);
+
+  // Who is calling. Built here from the verified session, never copied from the browser's request,
+  // so a client cannot claim to be someone else.
+  if (authConfigured()) {
+    const session = await auth();
+    if (!session?.githubId || !session.login) {
+      return Response.json({ error: "Sign in required" }, { status: 401 });
+    }
+    headers.set("x-codexiq-user-id", session.githubId);
+    headers.set("x-codexiq-user-login", session.login);
+  }
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD" && req.method !== "DELETE";
   try {

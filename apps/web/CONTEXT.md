@@ -8,7 +8,7 @@ Next.js 15 (App Router) UI for CodexIQ: import repos, watch indexing, browse cod
 ## Contents
 | Path | Role |
 |------|------|
-| `package.json` | `@codexiq/web`. Scripts: `dev` (`next dev -p 3000`), `build`, `start`. React 19, Tailwind v4, Shiki, `@xyflow/react`, `@ui-sdk/react` and `@ui-sdk/core` (headless components; styles in `app/globals.css`), clsx and related. |
+| `package.json` | `@codexiq/web`. Scripts: `dev` (`next dev -p 3000`), `build`, `start`. React 19, Tailwind v4, `next-auth` 5.0.0-beta.32 (pinned), `@vercel/analytics`, Shiki, `@xyflow/react`, `@ui-sdk/react` and `@ui-sdk/core` (headless components; styles in `app/globals.css`), clsx and related. |
 | `next.config.ts` | `reactStrictMode`, `poweredByHeader: false`, no browser source maps, `outputFileTracingRoot` set to the repo root, security headers (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`) on every path. |
 | `vercel.json` | Vercel build config: Next.js framework, install from the repo root (`cd ../.. && npm ci`) because the lockfile is at the root. Project Root Directory is `apps/web`. |
 | `postcss.config.mjs` | Tailwind v4 PostCSS plugin. |
@@ -25,10 +25,13 @@ Caddy gateway (`infra/Caddyfile`) serves it at `/` in the one-host preview. Verc
 ## Contracts
 - Browser calls `/api` on the same origin. In the one-host preview Caddy routes it to the API; on Vercel `src/app/api/[...path]/route.ts` proxies it. Server components call `INTERNAL_API_URL`.
 - `API_SHARED_SECRET` (server only) is sent as `x-codexiq-token` by the proxy and by `lib/api.ts` during server rendering. Never prefix it with `NEXT_PUBLIC_`.
-- `src/middleware.ts` enforces basic auth (`BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD`). Unset: open locally, 503 when `VERCEL` is set.
+- `src/middleware.ts` enforces GitHub sign-in (Auth.js; `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET`). Not configured: open locally, 503 when `VERCEL` is set. The `/api` proxy forwards the verified GitHub id and login to the API; server components get them from `lib/viewer.ts`.
+- `vercel.json` defines a daily cron on `/api/cron/purge` (needs `CRON_SECRET`).
+- `<Analytics />` (Vercel Web Analytics) is mounted in the root layout; it only reports on Vercel.
 - Response types in `src/lib/api.ts` must match the API routes in `apps/api/src/routes/repos.ts`.
 
 ## Last updated
+2026-12-21: v3. GitHub sign-in replaces basic auth; cron purge; Vercel Web Analytics.
 2026-12-20: Vercel deployment. Added `vercel.json`, security headers, `src/middleware.ts`, `src/app/api/` proxy.
 2026-12-19: added `@ui-sdk/react` and `@ui-sdk/core` for menus, toggles, segmented controls, tooltips and collapsibles.
 2026-12-19: redesign. Build-time `NEXT_PUBLIC_SITE_URL` for SEO. `.env.local` location stated.

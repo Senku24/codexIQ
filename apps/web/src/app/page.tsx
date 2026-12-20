@@ -8,9 +8,10 @@ import { LandingSteps } from "@/components/landing-steps";
 import { LandingFaq } from "@/components/landing-faq";
 import { Badge, statusTone } from "@/components/ui/badge";
 import { Empty } from "@/components/ui/empty";
-import { api, type Repo } from "@/lib/api";
+import { api, type Me, type Repo } from "@/lib/api";
+import { getViewer, identityHeaders } from "@/lib/viewer";
 import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = {
   title: "Understand a codebase before you change it",
@@ -37,10 +38,18 @@ const FAQ = [
   ],
 ] as const;
 
-async function loadRepos(): Promise<Repo[] | null> {
+async function loadRepos(headers: Record<string, string>): Promise<Repo[] | null> {
   try {
-    const { repos } = await api.listRepos();
+    const { repos } = await api.listRepos(headers);
     return repos;
+  } catch {
+    return null;
+  }
+}
+
+async function loadMe(headers: Record<string, string>): Promise<Me | null> {
+  try {
+    return await api.getMe(headers);
   } catch {
     return null;
   }
@@ -82,7 +91,9 @@ function SectionHead({ id, title, text }: { id: string; title: string; text: str
 }
 
 export default async function HomePage() {
-  const response = await loadRepos();
+  const viewer = await getViewer();
+  const headers = await identityHeaders();
+  const [response, me] = viewer ? await Promise.all([loadRepos(headers), loadMe(headers)]) : [null, null];
   const repos = response ?? [];
   const base = siteUrl();
 
@@ -103,7 +114,21 @@ export default async function HomePage() {
             endpoint, and answers questions with links to the exact lines.
           </p>
           <div id="import" className="max-w-xl scroll-mt-28">
-            <ImportForm />
+            {viewer ? (
+              <ImportForm quota={me?.imports ?? null} retentionHours={me?.limits.retentionHours} />
+            ) : (
+              <div className="space-y-3">
+                <Link href="/login?callbackUrl=/%23import" className="btn btn-primary h-11 rounded-full px-6">
+                  Sign in with GitHub to start
+                </Link>
+                <p className="text-xs text-faint">
+                  One repository per day. Imported code is deleted automatically after 24 hours.{" "}
+                  <Link href="/privacy" className="underline">
+                    What is stored
+                  </Link>
+                </p>
+              </div>
+            )}
           </div>
           <p className="text-sm text-faint">
             JavaScript and TypeScript repositories. Public GitHub only. Indexing takes a few minutes.
@@ -141,7 +166,11 @@ export default async function HomePage() {
           />
           <span className="text-sm text-muted tabular-nums">{repos.length} imported</span>
         </div>
-        {!response ? (
+        {!viewer ? (
+          <Empty title="Sign in to see your repositories">
+            Repositories are private to the account that imported them.
+          </Empty>
+        ) : !response ? (
           <p role="alert" className="text-sm text-bad">
             The API is unavailable. Check the server and reload.
           </p>
@@ -160,6 +189,9 @@ export default async function HomePage() {
                     <Badge tone={statusTone(repo.status)}>{repo.status}</Badge>
                   </div>
                   <p className="mono truncate text-xs text-muted">{repo.githubUrl}</p>
+                  {repo.expiresAt && (
+                    <p className="text-xs text-faint">Deleted automatically {formatDateTime(repo.expiresAt)}</p>
+                  )}
                   <p className="mt-auto flex items-center justify-between pt-2 text-sm text-muted">
                     <span className="tabular-nums">
                       {repo.fileCount > 0 ? `${formatCount(repo.fileCount)} files` : "Not indexed"}

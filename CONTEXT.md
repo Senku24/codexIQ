@@ -42,5 +42,6 @@ Every folder. Compose and Dockerfile read `apps/`, `infra/`, `package*.json`, `t
 - Compose services publish only the gateway (80/443) in preview.
 
 ## Last updated
+2026-12-21: v3 on branch `v3`. GitHub sign-in, per-user ownership and limits, 24 h retention, AI caps, Vercel Web Analytics. Basic auth removed from the web app (the Caddy preview still has its own).
 2026-12-20: Vercel (web) plus Render (API) deployment. Added `Dockerfile.api`, `render.yaml`, API shared-secret gate, web basic-auth middleware and `/api` proxy.
 2026-12-19: database moved to Neon. Preview compose no longer runs Postgres. Earlier: 2026-12-19: production readiness. Compose health checks, build-time site URL, API hardening. Earlier: iOS folder removed; OpenAI default provider (`apps/api/src/lib/llm.ts`); AGENTS.md, CLAUDE.md and CONTEXT.md convention.

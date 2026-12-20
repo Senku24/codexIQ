@@ -78,7 +78,8 @@ Health: `GET /health` is liveness and reports the active embedding and chat prov
 | `NEXT_PUBLIC_API_URL`, `INTERNAL_API_URL` | Web to API URLs (`apps/web/.env.local`) |
 | `NEXT_PUBLIC_SITE_URL` | Public site URL for SEO files (read at web build time). On Vercel it falls back to `VERCEL_PROJECT_PRODUCTION_URL` |
 | `API_SHARED_SECRET` | API and web. When set (16+ chars) the API requires it in `x-codexiq-token` except on `/health` and `/readyz`; the web proxy and server rendering send it |
-| `BASIC_AUTH_USER`, `BASIC_AUTH_PASSWORD` | Web. HTTP basic auth for the whole site. On Vercel the site returns 503 until both are set |
+| `AUTH_SECRET`, `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | Web. GitHub sign-in (Auth.js). All three required; on Vercel the site returns 503 until they are set. Unset locally = no sign-in |
+| `CRON_SECRET` | Web. Bearer token Vercel Cron sends to `/api/cron/purge` |
 
 ## 6a. Design
 

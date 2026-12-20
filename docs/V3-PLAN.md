@@ -1,6 +1,6 @@
 # CodexIQ v3 plan: accounts, quotas, retention, AI-key protection
 
-Status: planned, not started (approved 2026-12-21).
+Status: implemented on branch `v3` (2026-12-21). Deviations: one `calls` counter covers chats and polish; the web app keeps no basic auth; `RETENTION_HOURS` replaces `REPO_TTL_HOURS`; `ImportEvent` and `UsageDay` are keyed by a hash of the GitHub id with no foreign key.
 
 ## Context
 

@@ -1,51 +1,34 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextMiddleware, type NextRequest } from "next/server";
+import NextAuth from "next-auth";
+import { authConfig } from "./auth.config";
+import { authConfigured, isPublicPath } from "./lib/auth-env";
 
 /**
- * HTTP Basic auth for the whole site, including the /api proxy. This is the access gate
- * for the private preview on Vercel (the Caddy gateway does this job in compose).
- * Credentials come from BASIC_AUTH_USER and BASIC_AUTH_PASSWORD.
- * With neither set: open for local dev and Caddy; closed (503) on Vercel.
+ * Sign-in gate. Public: the landing page, /login, /privacy, SEO files, /api/auth and /api/cron
+ * (which has its own secret). Everything else, including the /api proxy, needs a GitHub session.
+ * Without sign-in configured: open for local development and the Caddy preview, locked (503) on Vercel.
  */
-function safeEqual(a: string, b: string): boolean {
-  const len = Math.max(a.length, b.length);
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < len; i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  return diff === 0;
-}
+const guarded = NextAuth(authConfig).auth((req) => {
+  const { pathname, search } = req.nextUrl;
+  if (isPublicPath(pathname) || req.auth) return NextResponse.next();
+  if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  const url = new URL("/login", req.nextUrl.origin);
+  url.searchParams.set("callbackUrl", pathname + search);
+  return NextResponse.redirect(url);
+}) as unknown as NextMiddleware;
 
-export function middleware(req: NextRequest) {
-  const user = process.env.BASIC_AUTH_USER;
-  const password = process.env.BASIC_AUTH_PASSWORD;
-
-  if (!user || !password) {
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  if (!authConfigured()) {
     if (process.env.VERCEL) {
-      return new NextResponse("Site is locked: BASIC_AUTH_USER and BASIC_AUTH_PASSWORD are not set.", {
+      return new NextResponse("Sign-in is not configured: set AUTH_SECRET, AUTH_GITHUB_ID and AUTH_GITHUB_SECRET.", {
         status: 503,
       });
     }
     return NextResponse.next();
   }
-
-  const header = req.headers.get("authorization") ?? "";
-  if (header.startsWith("Basic ")) {
-    try {
-      const decoded = atob(header.slice(6));
-      const split = decoded.indexOf(":");
-      if (split > -1) {
-        const okUser = safeEqual(decoded.slice(0, split), user);
-        const okPass = safeEqual(decoded.slice(split + 1), password);
-        if (okUser && okPass) return NextResponse.next();
-      }
-    } catch {
-      // Malformed header falls through to the challenge.
-    }
-  }
-  return new NextResponse("Authentication required", {
-    status: 401,
-    headers: { "WWW-Authenticate": 'Basic realm="CodexIQ", charset="UTF-8"' },
-  });
+  return guarded(req, event);
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

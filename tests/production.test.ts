@@ -179,3 +179,25 @@ test("secrets: the web app never reads an AI provider key", () => {
     assert.doesNotMatch(readFileSync(f, "utf8"), /OPENAI_|ANTHROPIC_|VOYAGE_/, `${f} must not touch AI provider keys`);
   }
 });
+
+import { authConfigured, isPublicPath, safeCallback } from "../apps/web/src/lib/auth-env.ts";
+
+test("web gate: only the landing page, login, privacy, SEO files, auth and cron are public", () => {
+  for (const p of ["/", "/login", "/privacy", "/robots.txt", "/sitemap.xml", "/api/auth/callback/github", "/api/cron/purge"]) {
+    assert.equal(isPublicPath(p), true, p);
+  }
+  for (const p of ["/repos/abc", "/api/repos", "/api/me", "/api/internal/purge", "/api/authx", "/loginx", "/api"]) {
+    assert.equal(isPublicPath(p), false, p);
+  }
+});
+
+test("web gate: sign-in needs all three variables, and callbacks stay on the site", () => {
+  assert.equal(authConfigured({}), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b" }), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b", AUTH_GITHUB_SECRET: " " }), false);
+  assert.equal(authConfigured({ AUTH_SECRET: "a", AUTH_GITHUB_ID: "b", AUTH_GITHUB_SECRET: "c" }), true);
+  assert.equal(safeCallback("/repos/1?x=2"), "/repos/1?x=2");
+  for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "javascript:alert(1)", "", undefined]) {
+    assert.equal(safeCallback(bad), "/", String(bad));
+  }
+});
