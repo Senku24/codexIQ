@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DeleteRepoButton } from "@/components/delete-repo-button";
 import Link from "next/link";
+import { SignInButton } from "@/components/sign-in-button";
 import { ImportForm } from "@/components/import-form";
 import { LandingHeroGraph } from "@/components/landing-hero-graph";
 import { LandingExplorer } from "@/components/landing-explorer";
@@ -118,9 +119,9 @@ export default async function HomePage() {
               <ImportForm quota={me?.imports ?? null} retentionHours={me?.limits.retentionHours} />
             ) : (
               <div className="space-y-3">
-                <Link href="/login?callbackUrl=/%23import" className="btn btn-primary h-11 rounded-full px-6">
+                <SignInButton redirectTo="/#import" className="btn btn-primary h-11 rounded-full px-6">
                   Sign in with GitHub to start
-                </Link>
+                </SignInButton>
                 <p className="text-xs text-faint">
                   One repository per day. Imported code is deleted automatically after 24 hours.{" "}
                   <Link href="/privacy" className="underline">

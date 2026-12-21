@@ -14,7 +14,8 @@ declare module "next-auth" {
  * no session tables. Only the GitHub id and login are kept.
  */
 export const authConfig = {
-  providers: [GitHub],
+  // read:user is enough for the numeric id and login. The Auth.js default also asks for user:email, which we do not use.
+  providers: [GitHub({ authorization: { params: { scope: "read:user" } } })],
   session: { strategy: "jwt", maxAge: 7 * 24 * 60 * 60 },
   pages: { signIn: "/login" },
   trustHost: true,
